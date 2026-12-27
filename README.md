@@ -14,10 +14,13 @@ The first test level, a meadow with berries to collect, is still at https://vaul
 |---|---|---|---|
 | Move | Push the ground and pull back, one arm at a time | W A S D | Swipe down on the left or right side |
 | Jump | Push down hard with both hands | Space | Jump button |
-| Turn | Right stick | A and D | Swipe sideways |
+| Turn | Right stick, sideways | A and D | Swipe sideways |
 | Back to start | B or Y | | |
 | Press a screen or button | Touch it, or point and pull the trigger. Hold or slide where it says so | | Click or tap |
 | Pick up and throw | Grip, or trigger | Q drops | Click to pick up, click to throw |
+| Point a finger | Squeeze grip and let go of the trigger. Your hand also points by itself at a screen | | |
+| Move your fingers | Left stick for the left hand, right stick for the right. Down curls them, up bends them back and spreads them. Left stick sideways swings them. While you point, the stick aims that finger | | |
+| Make a fist | Squeeze grip and trigger | | |
 | Use what you hold | Trigger while gripping | | Click |
 | Your menus | Raise your left hand. X hides them | M | Menu button |
 | Platforms, when switched on | Grip in mid air | E | |

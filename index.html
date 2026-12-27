@@ -59,14 +59,14 @@ const sparks=(()=>{const n=16,p=new Float32Array(n*3),g=new T.BufferGeometry(),l
 const DEN={y:[0xfff3c6,2.1],o:[0xffcf9c,2.0],m:[0xffcd92,1.7]},tone=new T.Color(),air=(dt,p)=>{if(inside(p[0])){const [c,i]=DEN[den.zone(p[0],p[2])],k=Math.min(1,dt*4);hemi.color.lerp(tone.set(c),k);hemi.intensity+=(i-hemi.intensity)*k;return}snow.forEach(f=>f(dt,time));sparks(dt,time);const a=p[0]>.1&&p[0]<8.3&&p[2]>-7.1&&p[2]<6.2;sc.fog.density+=((a?.03:.008)-sc.fog.density)*Math.min(1,dt*2);
  const warm=p[0]<0&&p[0]>-12.3;hemi.color.lerp(new T.Color(warm?0xffe8cc:0xe6ebf2),Math.min(1,dt*2));hemi.intensity+=((warm?2.0:a?1.35:1.5)-hemi.intensity)*Math.min(1,dt*2)};
 // ---- the player: turns input into two hand positions, as VR controllers would
-const loco=new ArmLocomotion(probe,{shoulder:[.185,.5]}),R=.056;let yaw=SPAWN.yaw,phase=0,jump=-1,front=false,camYaw=yaw,time=0,gaitAmp=0;
-const key={},hand=[0,1].map(i=>({x:i?-.35:.35,y:R,z:.1,down:null,vz:0,free:0}));
+const loco=new ArmLocomotion(probe,{shoulder:[.14,.5]}),R=.056;let yaw=SPAWN.yaw,phase=0,jump=-1,front=false,camYaw=yaw,time=0,gaitAmp=0;
+const key={},hand=[0,1].map(i=>({x:i?-.30:.30,y:R,z:.1,down:null,vz:0,free:0}));
 function targets(dt){const go=(key.KeyW||key.ArrowUp?1:0)-(key.KeyS||key.ArrowDown?1:0),tn=(key.KeyA||key.ArrowLeft?1:0)-(key.KeyD||key.ArrowRight?1:0);
  yaw+=tn*2.1*dt;gaitAmp+=((go||tn?1:0)-gaitAmp)*Math.min(1,dt*10);if(go||tn)phase+=dt*(1.7+.35*Math.abs(go));if(jump>=0&&(jump+=dt)>.75)jump=-1;
  const manual=hand.some(h=>h.down!==null||h.free>0);
- hand.forEach((h,i)=>{const s=i?-1:1;let x=.35*s,y=R-.012,z=.1,rate=14;
+ hand.forEach((h,i)=>{const s=i?-1:1;let x=.30*s,y=R-.012,z=.1,rate=14;
   if(manual){h.free=Math.max(0,h.free-dt);if(h.down!==null){const pull=h.vz<-.15;x=h.x;z=h.z;y=pull?R-.03-.05*Math.min(1,-h.vz/3):h.vz>.15?R+.16:R;h.vz*=Math.exp(-9*dt);rate=30}else{y=R+.2;z=.22;rate=18}}
-  else if(jump>=0){const a=jump/.13,b=(jump-.13)/.11;if(a<1){y=mix(R,R+.2,ease(a))}else if(b<1){y=mix(R+.2,R-.29,b);z=.1-(go>0?.42*b:go<0?-.42*b:0)}else{y=mix(.4,.1,clamp((jump-.24)/.45,0,1));x=.48*s;z=.2}rate=70}
+  else if(jump>=0){const a=jump/.13,b=(jump-.13)/.11;if(a<1){y=mix(R,R+.2,ease(a))}else if(b<1){y=mix(R+.2,R-.29,b);z=.1-(go>0?.42*b:go<0?-.42*b:0)}else{y=mix(.4,.1,clamp((jump-.24)/.45,0,1));x=.44*s;z=.2}rate=70}
   else if(go||tn){const p=(phase+i*.5)%1,st=.38*(go||0),lead=.08;if(p<.55){z=lead+st*(1-2*p/.55);y=R-.022}else{const k=(p-.55)/.45;z=lead+st*(2*ease(k)-1);y=R+.15*Math.sin(Math.PI*k);x+=.05*s*Math.sin(Math.PI*k)}rate=45}
   const a=1-Math.exp(-rate*dt);if(h.down===null)h.x+=(x-h.x)*a,h.z+=(z-h.z)*a;h.y+=(y-h.y)*a});
  const c=Math.cos(yaw),n=Math.sin(yaw);const S=loco.scale||1;return hand.map(h=>{const X=(h.x*c+h.z*n)*S,Z=(h.z*c-h.x*n)*S;return[X,h.y*S+(go&&!manual&&inDen()?slope(X,Z,S):0),Z]})}
