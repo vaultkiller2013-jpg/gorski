@@ -26,14 +26,14 @@ export class Backrooms {
     const n = 1024, all = new Uint8Array(n * n * 4 * LAYERS.length), c = document.createElement('canvas'); c.width = c.height = n; const x = c.getContext('2d', { willReadFrequently: true });
     tex.forEach((t, i) => { x.drawImage(t, 0, 0, n, n); all.set(x.getImageData(0, 0, n, n).data, i * n * n * 4); t.close(); });
     const stack = new T.DataArrayTexture(all, n, n, LAYERS.length); Object.assign(stack, { colorSpace: T.SRGBColorSpace, wrapS: T.RepeatWrapping, wrapT: T.RepeatWrapping, magFilter: T.LinearFilter, minFilter: T.LinearMipmapLinearFilter, generateMipmaps: true, anisotropy: Math.min(4, max), needsUpdate: true });
-    const flat = (img, mips) => { const t = new T.Texture(img); Object.assign(t, { flipY: false, generateMipmaps: mips, magFilter: T.LinearFilter, minFilter: mips ? T.LinearMipmapLinearFilter : T.LinearFilter, needsUpdate: true }); return t; };
-    const uni = { stack: { value: stack }, light: { value: flat(light, false) }, snow: { value: flat(snow, true) }, gain: { value: GAIN }, haze: { value: HAZE }, half_: { value: M.half } };
+    const flat = (img, mips) => { const t = new T.Texture(img); Object.assign(t, { flipY: false, generateMipmaps: mips, magFilter: T.LinearFilter, minFilter: mips ? T.LinearMipmapLinearFilter : T.LinearFilter, needsUpdate: true }); if (mips) t.wrapS = t.wrapT = T.MirroredRepeatWrapping; return t; };
+    const uni = { stack: { value: stack }, light: { value: flat(light, false) }, snow: { value: flat(snow, true) }, gain: { value: GAIN }, haze: { value: HAZE }, half_: { value: M.half }, white: { value: M.white } };
     const fog = `float d = length(vEye); c = mix(haze * .35, c, exp(-d * d * .000085)); gl_FragColor = linearToOutputTexel(vec4(c, 1.)); }`;
     const vert = `#include <common>\n#include <logdepthbuf_pars_vertex>\n`, head = `precision highp float; precision highp sampler2DArray;\n`;
-    this.solidMat = new T.ShaderMaterial({ uniforms: uni, vertexShader: `attribute vec4 at; attribute vec2 st; attribute vec4 tint; varying vec2 vUv; varying vec3 vTint, vEye; flat varying float vL;
-      void main() { vUv = st / 256.; vTint = tint.rgb * tint.rgb; vL = at.w; vec4 e = modelViewMatrix * vec4(at.xyz / 400., 1.); vEye = e.xyz; gl_Position = projectionMatrix * e; }`,
-      fragmentShader: `${head} uniform sampler2DArray stack; uniform float gain[9]; uniform vec3 haze; varying vec2 vUv; varying vec3 vTint, vEye; flat varying float vL;
-      void main() { int l = int(vL + .5); vec3 c = vTint; if (l < 8) { vec3 t = texture(stack, vec3(vUv, float(l))).rgb * gain[l]; c *= l == 0 ? mix(vec3(1.), t, .62) : l == 2 ? mix(vec3(1.), t, .5) : t; } ${fog}` });
+    this.solidMat = new T.ShaderMaterial({ uniforms: uni, vertexShader: `attribute vec4 at; attribute vec2 st; attribute vec4 tint; varying vec2 vUv; varying vec3 vTint, vEye; varying vec2 vP; flat varying float vL;
+      void main() { vUv = st / 256.; vP = at.xz / 400.; vTint = tint.rgb * tint.rgb; vL = at.w; vec4 e = modelViewMatrix * vec4(at.xyz / 400., 1.); vEye = e.xyz; gl_Position = projectionMatrix * e; }`,
+      fragmentShader: `${head} uniform sampler2DArray stack; uniform float gain[9], half_; uniform sampler2D snow; uniform vec3 haze, white; varying vec2 vUv, vP; varying vec3 vTint, vEye; flat varying float vL;
+      void main() { int l = int(vL + .5); vec3 c = vTint; if (l == 9) { vec3 w = texture(stack, vec3(vP / 1.7, 1.)).rgb * 1.64; float s = texture(snow, vec2(vP.x, -vP.y) / (2. * half_) + .4).r + (w.r - 1.) * .035, a = max(fwidth(s), .055); c *= mix(mix(vec3(1.), w, .7), white, smoothstep(.5 - a, .5 + a, s)); } else if (l < 8) { vec3 t = texture(stack, vec3(vUv, float(l))).rgb * gain[l]; c *= l == 0 ? mix(vec3(1.), t, .62) : l == 2 ? mix(vec3(1.), t, .5) : t; } ${fog}` });
     // floors and ceilings: one flat piece each for the whole map, lit by a picture of the light
     const sheet = (floor) => new T.ShaderMaterial({ uniforms: uni, vertexShader: `attribute vec3 tint; attribute vec3 cold; varying vec2 vP; varying vec3 vTint, vCold, vEye;
       void main() { vP = position.xz; vTint = tint; vCold = cold; vec4 e = modelViewMatrix * vec4(position, 1.); vEye = e.xyz; gl_Position = projectionMatrix * e; }`,
@@ -59,14 +59,14 @@ export class Backrooms {
   }
   cell(x, z) { const M = this.meta, f = v => Math.max(0, Math.min(M.n - 1, Math.floor(v))); return f((x + M.half) / M.cell) * M.n + f((M.half - z) / M.cell); }
   /** How light it is where someone stands, and its colour group: y yellow, o orange, m lamp light. */
-  zone(x, z) { const c = this.cell(x - AWAY, z); return this.meta.zone[Math.floor(c / this.meta.n)][c % this.meta.n]; }
+  zone(x, z, y = 0) { const c = this.cell(x - AWAY, z); return y > this.meta.upper - .3 && this.meta.see2[c] ? 'y' : this.meta.zone[Math.floor(c / this.meta.n)][c % this.meta.n]; }
   /** Whether the block of rooms around x, z (the map's own positions) is being drawn. */
   sees(x, z) { const s = this.shown; if (!s) return true; this.wide ??= new Map(); let w = this.wide.get(s); if (!w) this.wide.set(s, w = new Set(s.map(i => this.meta.chunks[i].id))); const c = this.cell(x, z), n = this.meta.n; return w.has(Math.floor(c / n / this.meta.block) * 10 + Math.floor(c % n / this.meta.block)); }
-  update(eye) { const s = this.meta.see[this.cell(eye.x - AWAY, eye.z)]; if (s === this.shown) return; this.shown = s; this.blocks.forEach(b => b.visible = false); for (const i of s) this.blocks[i].visible = true; }
+  update(eye) { const M = this.meta, c = this.cell(eye.x - AWAY, eye.z), s = eye.y > M.upper - .3 && M.see2[c] || M.see[c]; if (s === this.shown) return; this.shown = s; this.blocks.forEach(b => b.visible = false); for (const i of s) this.blocks[i].visible = true; }
   probe(p, r) {
     if (!this.ready) return null; const x = p[0] - AWAY, M = this.meta; let best = this.touch([x, p[1], p[2]], r);
     if (Math.abs(x) > M.half + 1 || Math.abs(p[2]) > M.half + 1) return best;
     const c = this.cell(x, p[2]), h = M.h[Math.floor(c / M.n)][c % M.n]; let d = r - p[1]; if (d > 0 && d < 1.5 && (!best || d > best.depth)) best = { depth: d, n: [0, 1, 0] };
-    d = p[1] + r - h; if (d > 0 && (!best || d > best.depth)) best = { depth: d, n: [0, -1, 0] }; return best;
+    d = p[1] + r - h; if (d > 0 && p[1] < h + 1 && (!best || d > best.depth)) best = { depth: d, n: [0, -1, 0] }; return best;
   }
 }
