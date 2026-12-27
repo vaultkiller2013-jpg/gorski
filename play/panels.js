@@ -36,7 +36,7 @@ class Pen {
   hit(x, y, w, h, fn, o = {}) { this.p.hits.push({ x, y, w, h, fn, type: 'tap', ...o }); }
   btn(x, y, w, h, label, fn, { on = false, s = 1, color = INK, off = false, ink = DARK, bg, ...o } = {}) {
     if (bg) this.fill(bg, x, y, w, h); if (on) this.fill(color, x, y, w, h); this.box(x + .5, y + .5, w - 1, h - 1, off ? '#555' : color); this.box(x + 3, y + 3, w - 6, h - 6, on ? ink + '55' : (off ? '#55555555' : color + '55'), .7);
-    this.fit(label, x + w / 2, y + h / 2 - 3.5 * s, s, w - 12, off ? '#77777a' : on ? ink : color, 'c'); if (fn && !off) this.hit(x, y, w, h, fn, o); }
+    this.fit(label, x + w / 2, y + h / 2 - 3.5 * s, s, w - 12, off ? '#77777a' : on ? ink : color, 'c', on); if (fn && !off) this.hit(x, y, w, h, fn, o); }
   hold(x, y, w, h, label, fn, { s = 2, note = 'HOLD', off = false, time = .8, color = INK } = {}) {
     this.box(x + .5, y + .5, w - 1, h - 1, off ? '#555' : color, 1.2); this.box(x + 4, y + 4, w - 8, h - 8, off ? '#444' : '#8a8a8e', .7);
     this.fit(label, x + w / 2, y + h / 2 - (note ? 5.5 : 3.5) * s, s, w - 16, off ? '#6d6d70' : color, 'c', true); if (note) this.fit(note, x + w / 2, y + h / 2 + 4 * s, 1, w - 12, DIM); if (!off) this.hit(x, y, w, h, fn, { type: 'hold', time, color }); }
@@ -44,8 +44,8 @@ class Pen {
 }
 export class Panel {
   // uw, uh: size in drawing units. w, h: size in metres. paint(pen) draws the whole screen.
-  constructor({ m, w, h, uw, uh, paint, detail = DETAIL, lift = .004, depth = 0, name = '', alpha = false, near = 11 }) {
-    Object.assign(this, { w, h, uw, uh, paint, name, hits: [], dirty: true, depth, on: true, near, scale: 1 }); const c = this.canvas = document.createElement('canvas'); c.width = Math.round(uw * detail); c.height = Math.round(uh * detail);
+  constructor({ m, w, h, uw, uh, paint, detail = DETAIL, lift = .004, depth = 0, name = '', alpha = false, near = 11, ease = 0 }) {
+    Object.assign(this, { w, h, uw, uh, paint, name, hits: [], dirty: true, depth, on: true, near, ease, scale: 1 }); const c = this.canvas = document.createElement('canvas'); c.width = Math.round(uw * detail); c.height = Math.round(uh * detail);
     this.ctx = c.getContext('2d'); this.k = c.width / uw; const t = this.tex = new T.CanvasTexture(c); t.colorSpace = T.SRGBColorSpace; t.anisotropy = 4;
     let g; if (depth) { g = new T.BoxGeometry(w, h, depth); g.translate(0, 0, -depth / 2); const u = g.attributes.uv; for (let i = 0; i < u.count; i++) if (i < 16 || i > 19) u.setXY(i, .01, .8); const col = new Float32Array(u.count * 3).fill(1), shade = [.55, .55, .8, .35]; for (let f = 0; f < 4; f++) for (let k = 0; k < 12; k++) col[f * 12 + k] = shade[f]; g.setAttribute('color', new T.BufferAttribute(col, 3)); } else g = new T.PlaneGeometry(w, h);
     this.mesh = new T.Mesh(g, new T.MeshBasicMaterial({ map: t, transparent: alpha, depthWrite: !alpha, vertexColors: !!depth, polygonOffset: true, polygonOffsetFactor: -2, polygonOffsetUnits: -2 })); this.mesh.matrixAutoUpdate = false; this.lift = lift; if (m) this.place(m);
@@ -58,7 +58,7 @@ export class Panel {
 // A block that sinks when pressed, with its label on the front
 export class Button extends Panel {
   constructor({ label, fn, on = () => false, color = '#6d7078', ink = '#ffffff', depth = .03, s = 1.5, ...o }) {
-    super({ uw: o.w * 420, uh: o.h * 420, depth, detail: 3, lift: 0, ...o, paint: g => { const lit = on(); g.fill(lit ? '#f0f0f0' : color); g.fill('#ffffff30', 0, 0, g.w, 1.4); g.fill('#00000050', 0, g.h - 1.6, g.w, 1.6); g.fit(typeof label === 'function' ? label() : label, g.w / 2, g.h / 2 - 3.5 * s, s, g.w - 5, lit ? '#0d0d0e' : ink); g.hit(0, 0, g.w, g.h, fn); } });
+    super({ uw: o.w * 420, uh: o.h * 420, depth, detail: 3, lift: 0, ...o, paint: g => { const lit = on(); g.fill(lit ? '#f0f0f0' : color); g.fill('#ffffff30', 0, 0, g.w, 1.4); g.fill('#00000050', 0, g.h - 1.6, g.w, 1.6); g.fit(typeof label === 'function' ? label() : label, g.w / 2, g.h / 2 - 3.5 * s, s, g.w - 5, lit ? '#0d0d0e' : ink, 'c', lit); g.hit(0, 0, g.w, g.h, fn); } });
     this.sink = 0;
   }
 }
@@ -75,13 +75,14 @@ export class Touch {
   show(eye, budget = 2) { const seen = []; for (const p of this.list) { if (!p.on || !p.centre) { p.mesh.visible = false; continue; } const dx = eye.x - p.centre.x, dy = eye.y - p.centre.y, dz = eye.z - p.centre.z, d = dx * dx + dy * dy + dz * dz; p.away = d; p.mesh.visible = p.on && d < p.near * p.near && dx * p.normal.x + dy * p.normal.y + dz * p.normal.z > -.02; if (p.mesh.visible && p.dirty) seen.push(p); if (p.sink > 0 && !this.state.some(s => s.down && s.panel === p)) { p.sink = Math.max(0, p.sink - .003); p.place(p.base, -p.sink); } }
     seen.sort((a, b) => a.away - b.away); for (const p of seen.slice(0, budget)) p.render(); }
   // hand: { p: palm, f: pointing direction, trigger, busy, skip } in world space. Returns true while the hand is over a screen.
+  // ease: how much sooner a screen feels a hand, for screens behind a counter.
   hand(i, h, dt, size = 1) {
     const s = this.state[i]; let best = null, near = .30 * size;
     const tryPanel = (p, far) => { if (!p.mesh.visible || p.on === false || h.skip === p || p.away > 9) return; const a = h.p.clone().applyMatrix4(p.inv), f = h.f.clone().transformDirection(p.inv), sc = p.scale; a.z *= sc; if (a.z < -.05 || a.z > (far ? 1.7 : near)) return; const tip = a.z + f.z * .09 * size; let k = f.z < -.25 ? Math.min(a.z / -f.z, far ? 2.2 : .32) : 0; if (far && f.z > -.55) return; const x = a.x + f.x * k / sc, y = a.y + f.y * k / sc, pad = far ? 0 : .02; if (Math.abs(x) > p.w / 2 + pad || Math.abs(y) > p.h / 2 + pad) return; if (!best || a.z < best.z) best = { p, x, y, z: a.z, tip, far }; };
     for (const p of this.list) tryPanel(p, false); if (!best && !h.busy) for (const p of this.list) tryPanel(p, true);
     if (s.down && s.panel && (!best || best.p !== s.panel) && s.hit?.type !== 'slide') { best = null; }
     if (!best) { this.end(i); s.panel = null; this.rings[i].visible = false; return false; }
-    const touch = best.far ? false : s.down && !s.byTrigger ? best.tip < .035 && best.z < .2 || best.z < .10 * size : best.tip < .010 || best.z < .078 * size, pull = !h.busy && h.trigger;
+    const e = best.p.ease, touch = best.far ? false : s.down && !s.byTrigger ? best.tip < .035 + e && best.z < .2 || best.z < .10 * size + e : best.tip < .010 + e || best.z < .078 * size + e, pull = !h.busy && h.trigger;
     if (best.p !== s.panel) { this.end(i); s.panel = best.p; s.armed = !touch && !pull; } if (!touch && !pull) s.armed = true;
     this.point(i, best.p, best.x, best.y, s.armed && (touch || pull), dt, pull && !touch); return true;
   }
