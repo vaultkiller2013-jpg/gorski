@@ -1,1 +1,29 @@
 # gorski
+
+A small VR game where you play a gorilla with no legs and get around by pushing off the ground with your arms.
+
+**Play:** https://vaultkiller2013-jpg.github.io/gorski/ (works once GitHub Pages is switched on for this repository)
+
+On a Quest, open that link in the headset's own browser and press **Play in VR**. On a computer or phone the same page has a third-person view.
+
+## Controls
+
+| | VR | Keyboard | Touch or mouse |
+|---|---|---|---|
+| Move | Push the ground and pull back, one arm at a time | W A S D | Swipe down on the left or right side |
+| Jump | Push down hard with both hands | Space | Hop button |
+| Turn | Right stick | A and D | Swipe sideways |
+| Back to start | B or Y | | |
+
+## Files
+
+- `index.html`: the page, the meadow and the game loop
+- `vr-player.js`: headset and controller input
+- `arm-locomotion.js`: the arm movement physics
+- `gorilla-avatar.js`: poses the gorilla from the hands and body
+- `gorilla.glb`, `gorilla_texture.png`, `gorilla_fur_mask.png`: the character
+- `vendor/three`: three.js 0.180.0 (MIT license), included so the game needs no build step
+
+## Run it locally
+
+Run `python3 -m http.server` in this folder and open http://localhost:8000. VR needs either localhost or an https address.
