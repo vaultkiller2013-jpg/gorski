@@ -16,7 +16,7 @@ export function copyGorilla(model) {
 export function readCard(d) {
   if (!d || typeof d !== 'object' || Array.isArray(d)) d = {}; const w = d.wear && typeof d.wear === 'object' ? d.wear : {}, s = d.stats && typeof d.stats === 'object' ? d.stats : {}, wear = { skin: has(SKINS, String(w.skin).slice(5)) ? String(w.skin) : 'skin_black' };
   for (const k of SLOTS) if (has(WEAR, w[k]) && WEAR[w[k]][1] === k) wear[k] = w[k];
-  return { name: String(d.name ?? '').toUpperCase().replace(/[^ -Z]/g, '').trim().slice(0, 12) || 'GORILLA', wear, level: Math.max(1, Math.floor(number(d.level, 9999))), xp: number(d.xp, 1e7), own: d.vip === 1 ? { set_vip: 1 } : {}, stats: Object.fromEntries(STATS.map(k => [k, number(s[k], 1e9)])), version: String(d.version ?? '').replace(/[^\d.]/g, '').slice(0, 8), den: d.den === 1 };
+  return { name: String(d.name ?? '').toUpperCase().replace(/[^ -Z]/g, '').trim().slice(0, 12) || 'GORILLA', wear, level: Math.max(1, Math.floor(number(d.level, 9999))), xp: number(d.xp, 1e7), own: d.vip === 1 ? { set_vip: 1 } : {}, stats: Object.fromEntries(STATS.map(k => [k, number(s[k], 1e9)])), version: String(d.version ?? '').replace(/[^\d.]/g, '').slice(0, 8), den: d.den === 1, hunted: d.hunted === 1 };
 }
 export class Friend {
   constructor(id, G, spare, ground) {

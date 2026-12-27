@@ -21,6 +21,7 @@ export class Online {
     R.on('take', (key, id) => { const t = G.things.list.find(q => q.key === key && this.shared(q) && q.held < 0); if (!t) return; G.things.remove(t); R.send('give', [key, t.id, t.fuse ?? null], id); this.thingT = 0; });
     R.on('give', (d, id) => this.given(d, id));
     R.on('pack', (d, id) => { if (id === this.leader) this.pack = Array.isArray(d) && d.length <= 8 ? d : null; });
+    R.on('poke', d => { const m = this.hunters()?.all; if (!Array.isArray(d) || !numbers(d.slice(1), 4, 20) || this.leader || !m || !Object.hasOwn(m.list, d[0])) return; m.list[d[0]].hit([d[1], d[2], d[3]], Math.abs(d[4])); });
     G.store.on(w => { if (['player', 'wear', 'all'].includes(w)) this.cardT = Math.min(this.cardT, .2); });
   }
   get code() { return this.room.code; }
@@ -40,7 +41,9 @@ export class Online {
   changed(s) { this.since = 0; const G = this.G; if (s === 'waiting' && this.last === 'joining') G.say('ROOM ' + this.code + ' IS OPEN', 5); if (s === 'full') G.say('THAT ROOM IS FULL. ' + MOST + ' PLAYERS IS THE MOST', 5); if (s === 'blocked') G.say('FOUND A FRIEND, BUT YOUR NETWORKS BLOCK EACH OTHER. TRY OTHER WI-FI', 8); if (s === 'lost') G.say('CAN NOT REACH THE INTERNET', 4); this.last = s; this.tell(); }
   met(id) { const f = new Friend(id, this.G, this.spare, this.ground); f.onHit = (dir, force) => { this.room.send('hit', [dir.x, dir.y, dir.z, Math.min(12, force)].map(v => +v.toFixed(3)), id); this.G.things.burst(f.eye, ['#ffffff', '#ffd23c'], 10, 2, { life: .35 }); this.G.sfx.punch(Math.min(1.2, .3 + force * .08), this.G.eye.distanceTo(f.eye)); }; this.friends.get(id)?.remove(); this.friends.set(id, f); this.room.send('card', this.card(), id); this.thingT = this.poseT = 0; this.tell(); }
   left(id) { const f = this.friends.get(id); if (!f) return; if (f.known) this.G.say(f.name + ' LEFT'); f.remove(); this.friends.delete(id); this.hitAt.delete(id); this.tell(); }
-  card() { const m = this.G.store.me; return { name: this.myName, wear: m.wear, level: m.level, xp: m.xp, vip: m.own.set_vip ? 1 : 0, stats: m.stats, version: VERSION, den: this.inDen() ? 1 : 0 }; }
+  card() { const m = this.G.store.me; return { name: this.myName, wear: m.wear, level: m.level, xp: m.xp, vip: m.own.set_vip ? 1 : 0, stats: m.stats, version: VERSION, den: this.inDen() ? 1 : 0, hunted: this.hunted() ? 1 : 0 }; }
+  // whether the monsters are awake here. Each player's own switch by the exit door decides that
+  hunted() { const h = this.hunters(); return !!h?.all?.state && h.wanted !== false && this.inDen(); }
   // ---- hits and bangs
   struck(d, id) { const f = this.friends.get(id), now = performance.now(); if (!f || !numbers(d, 4, 12) || now - (this.hitAt.get(id) || -1e9) < 200 || f.pos.distanceTo(this.G.eye) > 40) return; this.hitAt.set(id, now); const G = this.G, L = G.loco, dir = V(d[0], d[1], d[2]), force = Math.abs(d[3]); if (dir.length() < .01) return; dir.normalize();
     const k = Math.min(5.5, .8 + force * .42); L.vel[0] += dir.x * k; L.vel[1] += Math.max(0, dir.y * k) + k * .22; L.vel[2] += dir.z * k; const a = Math.min(1, .3 + force * .07); G.buzz(0, a, 90); G.buzz(1, a, 90); G.sfx.punch(Math.min(1.3, .4 + force * .08), 0); G.things.burst(G.eye.clone().addScaledVector(dir, -.4), ['#ffffff', '#ffd23c'], 10, 2, { life: .35 }); }
@@ -53,13 +56,16 @@ export class Online {
   grab(hand, p, reach) { return this.ask(hand, this.nearest(t => t.mesh.position.distanceTo(p) - t.r - reach)); }
   click(ray, eye) { return this.ask(1, this.nearest(t => t.mesh.position.distanceTo(eye) > 2.6 ? 1 : ray.distanceToPoint(t.mesh.position) - t.r - .16)); }
   given(d, id) { const a = this.asked, G = this.G, f = this.friends.get(id), t = f?.things.get(a?.key); if (!a || !Array.isArray(d) || a.id !== id || a.key !== d[0] || !t || t.id !== d[1]) return; this.asked = null; const T_ = G.things, n = T_.spawn(t.id, t.mesh.position, V(), { grabbed: true }); t.mesh.removeFromParent(); f.things.delete(t.key); if (Number.isFinite(d[2])) n.fuse = Math.max(0, Math.min(3, d[2])); if (!T_.held[a.hand] && (!G.vrOn || G.hands[a.hand].grip || G.hands[a.hand].trigger)) { T_.take(a.hand, n); if (G.vrOn) G.hands[a.hand].held = G.hands[a.hand].grip ? 'grip' : 'trigger'; } }
-  // ---- monsters. One player's game thinks for them, the one in the Backrooms whose id comes first, and the others copy it
+  // ---- monsters. One player's game thinks for them, the one in the Backrooms with monsters on whose id comes first, and the others copy it
   monsters(dt) {
-    const m = this.hunters()?.all, den = this.inDen(); this.leader = null; if (!m?.state || !m.follow) return; const others = [...this.friends.values()].filter(f => f.card.den && f.known && !f.away);
-    if (!den || !others.length) { if (this.puppet) { this.puppet = false; m.follow(null); } m.others = []; this.pack = null; return; }
-    const first = others.map(f => f.id).sort()[0], mine = this.room.self < first; m.others = others.map(f => ({ id: f.id, eye: V(f.eye.x - this.away, f.eye.y, f.eye.z) }));
+    const m = this.hunters()?.all, on = this.hunted(); this.leader = null; if (on !== this.wasHunted) { this.wasHunted = on; this.cardT = 0; } if (!m?.follow) return; this.wire(m); const others = [...this.friends.values()].filter(f => f.card.den && f.known && !f.away);
+    const minds = others.filter(f => f.card.hunted);
+    if (!on || !others.length) { if (this.puppet) { this.puppet = false; m.follow(null); } m.others = []; this.pack = null; return; }
+    const first = minds.map(f => f.id).sort()[0], mine = !first || this.room.self < first; m.others = others.map(f => ({ id: f.id, eye: V(f.eye.x - this.away, f.eye.y, f.eye.z) }));
     if (mine) { if (this.puppet) { this.puppet = false; m.follow(null); } if ((this.packT -= dt) <= 0) { this.packT = .1; this.room.send('pack', m.state()); } } else { this.leader = first; if (this.pack) { this.puppet = true; m.follow(this.pack); this.pack = null; } }
   }
+  // a hit on a monster goes to whoever thinks for it
+  wire(m) { if (this.wired === m) return; this.wired = m; for (const n in m.list) { const k = m.list[n], hit = k.hit; k.hit = (d, f = 1) => { if (!this.leader) return hit.call(k, d, f); const v = Array.isArray(d) ? d : [d?.x || 0, 0, d?.z || 0]; this.room.send('poke', [n, ...v, Math.min(20, f)], this.leader); }; } }
   // everyone starts on the same spot, so whoever has the later id steps aside when they first see each other
   spread(f) {
     if (f.spaced || !f.shown) return; f.spaced = true; const { eye, still } = this.G, h = this.home().pos; if (this.room.self < f.id || Math.hypot(eye.x - f.eye.x, eye.z - f.eye.z) > .5 || Math.hypot(eye.x - h[0], eye.z - h[2]) > 1) return;
