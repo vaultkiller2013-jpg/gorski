@@ -44,6 +44,7 @@ The spawn room is safe. Being caught sends you back there. From code or the brow
 - `index.html`: the game, with the Gorski map
 - `gorski_map_web.glb`: the map model, with its lighting painted in
 - `gorski_colliders.json`, `map-collision.js`: what hands and bodies can touch in the map, and the spawn point
+- `rooms.js`: draws only the rooms you can see, to keep the game fast
 - `mirrors.js`: the working mirrors
 - `boards.js`, `gorski_boards.json`: write text or pictures on the blank boards, such as the leaderboard
 - `version.js`: the version number shown on the page and on the computer screen at spawn, raised with every update
