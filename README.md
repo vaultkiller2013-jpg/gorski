@@ -31,15 +31,19 @@ The first test level, a meadow with berries to collect, is still at https://vaul
 
 Everything is saved in the browser on your device. There is no online play and nothing costs real money.
 
-## Monsters
+## The Backrooms
 
-No monsters walk around the lobby. These three are finished and waiting for the Be the Monster map:
+The map for Be the Monster: 233 rooms, about 115 by 115 metres. Press PLAY on the Be the Monster stand in the atrium, or pick Backrooms from the teleport menu or the Go to list. The door under the EXIT sign in the stair hall leads back to the lobby.
 
-- **Wick**, a living candle. It is slow but keeps coming.
-- **Snowmaw** hides as a snowdrift. Look for a carrot and twigs sticking out. It is fast for a few seconds, then tires.
-- **Tangle**, a spider made of Christmas lights. It dashes, then stops with its lights dimmed.
+- The stair hall, the long corridors, the chair tower, the orange room, the lamp room, the pillar room and the balcony hall follow a video. The rest was made up in the same style.
+- The hum is made in the browser from tones measured in that video. There is no sound file.
+- Rounds with players are not built yet. For now it is a map to explore.
 
-The notes at the top of `monsters/index.js` show how to add them to a map.
+Three monsters live here, each in its own part. The stair hall is safe, and being caught sends you back there. The switch beside the exit door turns them off.
+
+- **Wick**, a living candle, is slow but keeps coming. It haunts the middle.
+- **Tangle**, a spider made of Christmas lights, dashes, then stops with its lights dimmed. It has the east side.
+- **Snowmaw** hides as a snowdrift on the west side. Look for a carrot and twigs sticking out.
 
 ## Files
 
@@ -50,6 +54,7 @@ The notes at the top of `monsters/index.js` show how to add them to a map.
 - `mirrors.js`: the working mirrors
 - `boards.js`, `gorski_boards.json`: write text or pictures on the blank boards, such as the leaderboard
 - `version.js`: the version number shown on the page and on the computer screen at spawn, raised with every update
+- `backrooms/`: the Backrooms map. `index.js` loads and draws it, `hum.js` makes the sound, `hunters.js` puts the monsters in, and the rest is made by the map builder: rooms, light, snow, what can be touched and where monsters can walk
 - `monsters/`: Wick, Snowmaw and Tangle. `index.js` is the brain, `nav.js` finds the way, `bodies.js` moves them, `sound.js` makes their noises, and each has one `.glb` model
 - `play/`: everything you can use. `systems.js` ties it together, `screens.js` draws every board, `powers.js` has the menus, `things.js` the items you can hold, `arena.js` the dummies and rounds, `models.js` the item and clothing models, `store.js` the saved players, `panels.js` and `font.js` the touch screens, and `sound.js` the sounds and radio
 - `play/news.js`: the text on the What's New board and the weekly polls
