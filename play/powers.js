@@ -1,0 +1,46 @@
+// The four mod menus (Teleport, Punch, OP and Size), the tablet that carries them on the left hand, and what each switch does.
+import * as T from 'three';
+import { Panel, INK } from './panels.js';
+export const MENUS = {
+  tp: { title: 'TELEPORT MENU', color: '#0a4a20', glow: '#0d6a2c', rim: '#46d06f', uw: 170, uh: 220, price: 0, items: [['Spawn', 'Spawn'], ['Atrium', 'Snowy atrium'], ['Shop', 'Shop'], ['Cosmetics', 'Cosmetics'], ['Limited', 'Limited'], ['Mirror Room', 'Big mirror'], ['Mine Lift', 'Mine lift']] },
+  punch: { title: 'PUNCH MENU', color: '#111113', glow: '#222226', rim: '#c9c9cc', uw: 170, uh: 120, price: 500, items: [['Punching', 'punch']] },
+  op: { title: 'OP MENU', color: '#5e0c2f', glow: '#8c1246', rim: '#f0679a', uw: 210, uh: 220, price: 900, cols: 2, items: [['Fly', 'fly'], ['Fast Fly', 'fast'], ['Speed Boost', 'speed'], ['Super Jump', 'jump'], ['Platforms', 'plat'], ['Long Arms', 'arms'], ['Low Gravity', 'lowg'], ['No Gravity', 'nog'], ['Hover', 'hover'], ['Upside Down', 'updown']] },
+  size: { title: 'SIZE MENU', color: '#111113', glow: '#222226', rim: '#c9c9cc', uw: 170, uh: 220, price: 500, items: [['0.5x Size', .5], ['0.75x Size', .75], ['1x Size', 1], ['1.25x Size', 1.25], ['1.5x Size', 1.5]] } };
+const HELP = { fly: 'FLY ON: HOLD YOUR RIGHT TRIGGER AND POINT', fast: 'FAST FLY ON: HOLD YOUR RIGHT TRIGGER AND POINT', speed: 'SPEED BOOST ON', jump: 'SUPER JUMP ON: PUSH OFF THE GROUND', plat: 'PLATFORMS ON: SQUEEZE GRIP IN MID AIR', arms: 'LONG ARMS ON', lowg: 'LOW GRAVITY ON', nog: 'NO GRAVITY ON', hover: 'HOVER ON: YOU STAY AT THIS HEIGHT', updown: 'UPSIDE DOWN GRAVITY ON', punch: 'PUNCHING ON: SWING AT SOMETHING' };
+const AGAINST = { fly: ['fast'], fast: ['fly'], lowg: ['nog', 'hover', 'updown'], nog: ['lowg', 'hover', 'updown'], hover: ['lowg', 'nog', 'updown'], updown: ['lowg', 'nog', 'hover'] };
+export class Powers {
+  constructor(G) { this.G = G; this.on = {}; this.size = 1; this.open = true; this.tab = 'tp'; this.plates = [0, 1].map(() => this.plate()); this.base = { r: G.loco.handRadius, br: G.loco.bodyRadius, bh: G.loco.bodyHeight, sh: [...G.loco.shoulder], reach: G.loco.reach }; this.tablets = {};
+    for (const k in MENUS) { const m = MENUS[k], w = m.uw * .00142, uh = m.uh + 26; this.tablets[k] = G.touch.add(new Panel({ w, h: uh * .00142, uw: m.uw, uh, detail: 4, lift: 0, depth: .012, name: 'tablet', paint: g => { this.draw(g, k, m.uh); this.tabs(g, k, m.uh); } })); this.tablets[k].on = false; this.tablets[k].mesh.material.depthTest = true; } }
+  plate() { const c = document.createElement('canvas'); c.width = c.height = 128; const x = c.getContext('2d'), g = x.createRadialGradient(64, 64, 10, 64, 64, 64); g.addColorStop(0, '#2c7fb0'); g.addColorStop(.8, '#7ad0fa'); g.addColorStop(1, '#e8f8ff'); x.fillStyle = g; x.fillRect(0, 0, 128, 128); const m = new T.Mesh(new T.CylinderGeometry(.17, .15, .03, 8), new T.MeshBasicMaterial({ color: 0x9fdcff, map: new T.CanvasTexture(c), transparent: true, opacity: .85 })); m.visible = false; this.G.scene.add(m); return { m, t: 0, box: null }; }
+  has(k) { return !!this.G.store.me.menus[k]?.own; }
+  worn() { return Object.keys(MENUS).filter(k => this.G.store.me.menus[k]?.on); }
+  // one menu face, shared by the stand and the tablet
+  draw(g, k, h) { const m = MENUS[k], own = this.has(k), cols = m.cols || 1, rows = Math.ceil(m.items.length / cols); const c = g.c, q = c.createRadialGradient(g.w / 2, h / 2, 0, g.w / 2, h / 2, h * .8); q.addColorStop(0, m.glow); q.addColorStop(1, m.color); g.fill(q); g.c.strokeStyle = m.rim; g.c.lineWidth = 1; g.c.setLineDash([3, 2]); g.c.strokeRect(4.5, 4.5, g.w - 9, h - 9); g.c.setLineDash([]);
+    g.title(m.title, g.w / 2, 12, m.uw > 200 ? 2 : 1.65, k === 'op' ? '#ff9cc4' : INK, 'c'); g.text(own ? (this.G.store.me.menus[k].on ? 'raise your left hand to use it' : 'take it from the stand below') : 'unlock it on the stand below', g.w / 2, 30, .72, '#ffffffb0', 'c');
+    const top = 42, sh = (h - top - 9) / rows, cw = (g.w - 18) / cols; m.items.forEach(([label, id], i) => { const x = 9 + Math.floor(i / rows) * cw + 2, y = top + (i % rows) * sh + 1.5, w = cw - 4, bh = sh - 4, lit = k === 'size' ? this.size === id : !!this.on[id]; if (lit) g.fill(k === 'op' ? '#ffd0e2' : '#f0f0f0', x, y, w, bh); else g.fill('#00000038', x, y, w, bh); g.box(x + .5, y + .5, w - 1, bh - 1, m.rim, .9); if (!lit) g.box(x + 2.5, y + 2.5, w - 5, bh - 5, m.rim + '66', .6); g.fit(label, x + w / 2, y + bh / 2 - (k === 'punch' ? 5 : 4), k === 'punch' ? 1.5 : 1.15, w - 9, lit ? '#101012' : INK, 'c', lit); g.hit(x, y, w, bh, () => this.press(k, id)); }); }
+  tabs(g, k, y) { const w = this.worn(), n = w.length || 1, cw = g.w / n; g.fill('#0a0a0b', 0, y, g.w, 26); w.forEach((t, i) => g.btn(i * cw + 2, y + 3, cw - 4, 20, { tp: 'TP', punch: 'PUNCH', op: 'OP', size: 'SIZE' }[t], () => { this.tab = t; this.repaint(); }, { on: t === k, s: .95 })); }
+  repaint() { for (const k in this.tablets) this.tablets[k].redraw(); this.G.repaint('menus'); }
+  press(k, id) { const G = this.G; if (!this.has(k)) { G.sfx.no(); G.say('UNLOCK THIS MENU ON ITS STAND'); return; }
+    if (k === 'tp') { G.goTo(id); G.sfx.whoosh(); G.say(id.toUpperCase()); return; }
+    if (k === 'size') { this.setSize(id); G.say(id + 'X SIZE'); } else { const v = this.on[id] = !this.on[id]; if (v) { (AGAINST[id] || []).forEach(a => { this.on[a] = false; }); G.say(G.vrOn || !/fly|plat/i.test(id + '') ? HELP[id] : id === 'plat' ? 'PLATFORMS ON: PRESS E IN MID AIR' : 'FLY ON: W TO GO, SPACE TO RISE'); } else G.say(MENUS[k].items.find(i => i[1] === id)[0].toUpperCase() + ' OFF'); if (id === 'arms') this.arms(); }
+    this.repaint(); }
+  setSize(s) { const G = this.G, L = G.loco, b = this.base; this.size = s; G.vr.setSize(s); L.scale = s; L.handRadius = b.r * s; L.bodyRadius = b.br * s; L.bodyHeight = b.bh * s; L.shoulder = b.sh.map(v => v * s); if (!G.vrOn) { L.reach = b.reach * s; L.teleport([L.pos[0], L.pos[1] + .02, L.pos[2]]); } this.arms(); this.repaint(); }
+  arms() { const G = this.G; G.vr.arm = this.on.arms ? 1.75 : 1; if (G.vrOn) { G.loco.reach = 1.15 * this.size * G.vr.arm; G.loco.release(G.vr.offsets()); G.vr.last = null; } }
+  reset() { this.on = {}; this.setSize(1); }
+  // before the movement step
+  before(dt) {
+    const G = this.G, L = G.loco, P = this.on, v = L.vel; L.maxSpeed = P.fast ? 12 : P.speed || P.jump ? 11 : 6.5; L.push = P.speed ? 1.65 : 1.2; let g = P.lowg ? 2.6 : P.nog || P.hover ? 0 : P.updown ? -9.8 : 9.8;
+    let dir = null; if (P.fly || P.fast) { if (G.vrOn) { const h = G.hands[1]; if (h.trigger && !h.busy && !h.over) dir = h.f.clone(); } else { const k = G.keys, y = G.yaw(); if (k.KeyW || k.ArrowUp || k.Space) dir = new T.Vector3(k.KeyW || k.ArrowUp ? Math.sin(y) : 0, k.Space ? .8 : 0, k.KeyW || k.ArrowUp ? Math.cos(y) : 0); } if (dir) { const s = P.fast ? 10 : 4.2, a = 1 - Math.exp(-6 * dt); [dir.x, dir.y, dir.z].forEach((d, i) => { v[i] += (d * s - v[i]) * a; }); g = 0; } else if (!G.vrOn && !L.touching) g = Math.min(g, 2); }
+    if (P.hover && !dir) v[1] *= Math.exp(-5 * dt); L.gravity = g; this.flying = !!dir; this.held = L.touching;
+    this.plates.forEach((q, i) => { const h = G.hands[i], want = P.plat && (G.vrOn ? h.grip && !h.busy && !h.over : G.keys.KeyE && i === 1); q.t = want ? .25 : q.t - dt; if (want && !q.box) { const r = .17 * this.size, p = G.vrOn ? h.p : G.eye.clone().set(L.pos[0], L.pos[1] - .02, L.pos[2]), y = p.y - L.handRadius - .035; q.box = [p.x, y, p.z, r, .015 * this.size, r]; q.m.position.set(p.x, y, p.z); q.m.scale.set(this.size, this.size, this.size); q.m.visible = true; G.dyn.add(q.box); G.sfx.tone(520, 780, .08, .08, 'triangle'); } else if (q.t <= 0 && q.box) { G.dyn.delete(q.box); q.box = null; q.m.visible = false; } });
+  }
+  // after the movement step
+  after() { const L = this.G.loco, up = this.on.updown ? -1 : 1; if (this.on.jump && this.was && !L.touching && L.vel[1] * up > 1) { L.vel[1] = up * Math.min(9.5, Math.abs(L.vel[1]) * 1.7); this.G.sfx.whoosh(); } this.was = L.touching; if (L.pos[1] > 14) this.G.goTo('Spawn'); }
+  // The tablet floats above the left hand while it is raised, and always faces the player
+  carry(show, dt) {
+    const G = this.G, w = this.worn(); if (!w.includes(this.tab)) this.tab = w[0]; const s = this.size, h = G.hands[0], up = G.vrOn ? h.p.y > G.eye.y - .50 * s && !G.loco.hands[0].touch : true, vis = show && this.open && w.length > 0 && up;
+    for (const k in this.tablets) { const p = this.tablets[k]; p.on = vis && k === this.tab; if (!p.on) continue; let at, look, sc = s; if (G.vrOn) { at = h.p.clone().add(new T.Vector3(0, (p.h / 2 + .055) * s, 0)); look = G.eye; at.addScaledVector(look.clone().sub(at).normalize(), .035 * s); } else { sc = 1; const c = G.cam, a = c.aspect; at = new T.Vector3(Math.max(-.30, -.36 * a + p.w / 2 + .02), .02, -.62).applyMatrix4(c.matrixWorld); look = c.position; }
+      const z = look.clone().sub(at).normalize(), x = new T.Vector3(0, 1, 0).cross(z).normalize(), y = z.clone().cross(x); if (!G.vrOn) { x.setFromMatrixColumn(G.cam.matrixWorld, 0); y.setFromMatrixColumn(G.cam.matrixWorld, 1); z.setFromMatrixColumn(G.cam.matrixWorld, 2); }
+      p.scale = sc; p.place(new T.Matrix4().makeBasis(x, y, z).scale(new T.Vector3(sc, sc, sc)).setPosition(at), p.sink ? -p.sink : 0); }
+  }
+}

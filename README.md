@@ -16,6 +16,20 @@ The first test level, a meadow with berries to collect, is still at https://vaul
 | Jump | Push down hard with both hands | Space | Jump button |
 | Turn | Right stick | A and D | Swipe sideways |
 | Back to start | B or Y | | |
+| Press a screen or button | Touch it, or point and pull the trigger. Hold or slide where it says so | | Click or tap |
+| Pick up and throw | Grip, or trigger | Q drops | Click to pick up, click to throw |
+| Use what you hold | Trigger while gripping | | Click |
+| Your menus | Raise your left hand. X hides them | M | Menu button |
+| Platforms, when switched on | Grip in mid air | E | |
+
+## Things to do
+
+- **Mod menus**: Teleport is free. Buy Punch, OP and Size on their stands with coins, then use them from your left hand.
+- **Money**: levels, quests, the daily gift and the advent house pay coins. Scrap thrown in the recycler pays bolts.
+- **Stands in the atrium**: PLAY starts Sandbox, Don't Splash, Be the Monster or a brawl against the dummies. Press it again to stop.
+- **Leaderboard**: ranks the players saved on this device. Add players on the computer at spawn, which also sets your name, turning, sound and whether monsters walk around.
+
+Everything is saved in the browser on your device. There is no online play and nothing costs real money.
 
 ## Monsters
 
@@ -34,6 +48,8 @@ The spawn room is safe. Being caught sends you back there. From code or the brow
 - `boards.js`, `gorski_boards.json`: write text or pictures on the blank boards, such as the leaderboard
 - `version.js`: the version number shown on the page and on the computer screen at spawn, raised with every update
 - `monsters/`: Wick, Snowmaw and Tangle. `index.js` is the brain, `nav.js` finds the way, `bodies.js` moves them, `sound.js` makes their noises, and each has one `.glb` model
+- `play/`: everything you can use. `systems.js` ties it together, `screens.js` draws every board, `powers.js` has the menus, `things.js` the items you can hold, `arena.js` the dummies and rounds, `models.js` the item and clothing models, `store.js` the saved players, `panels.js` and `font.js` the touch screens, and `sound.js` the sounds and radio
+- `play/news.js`: the text on the What's New board and the weekly polls
 - `meadow.html`: the first test level
 - `vr-player.js`: headset and controller input
 - `arm-locomotion.js`: the arm movement physics
