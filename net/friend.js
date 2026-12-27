@@ -46,7 +46,7 @@ export class Friend {
   /** here(position): whether that place is on the map being drawn. */
   update(dt, now, eye, here) {
     const a = this.track.get(now), fresh = a && now - this.track.at < 12; this.away = !fresh; let show = false;
-    if (fresh) { const p = toPose(a, dt); this.pos.set(...p.pos); this.size = p.scale; this.eye.set(p.pos[0], p.pos[1] + .74 * p.scale, p.pos[2]); show = this.known && here(this.pos) && this.pos.distanceTo(eye) < 60; if (show) this.avatar.pose(p); this.yaw = p.yaw; }
+    if (fresh) { const p = toPose(a, dt); this.size = p.scale; if (!this.held) { this.pos.set(...p.pos); this.eye.set(p.pos[0], p.pos[1] + .74 * p.scale, p.pos[2]); } show = this.known && here(this.pos) && this.pos.distanceTo(eye) < 60 && !this.hidden; if (show && !this.held) this.avatar.pose(p); this.yaw = p.yaw; }
     this.shown = show; this.avatar.model.visible = show; const d = eye.distanceTo(this.eye); this.tag.visible = show && d < 25; if (this.tag.visible) { const k = this.size * Math.max(1, d / 5); this.tag.position.set(this.eye.x, this.eye.y + (this.card.wear.hat ? .56 : .36) * this.size, this.eye.z); this.tag.scale.set(.60 * k, .10 * k, 1); }
     this.shade.visible = show && d < 25; if (this.shade.visible) { this.shadeT -= dt; if (this.shadeT <= 0) { this.shadeT = .12; this.floor = this.ground([this.pos.x, this.pos.y, this.pos.z]); } this.shade.position.set(this.pos.x, this.floor + .02, this.pos.z); this.shade.rotation.y = this.yaw; this.shade.material.opacity = .45 * Math.min(1, Math.max(0, 1 - (this.pos.y - this.floor) / 1.6)); }
     const k = 1 - Math.exp(-16 * dt); for (const t of this.things.values()) { t.mesh.position.lerp(t.to, k); t.mesh.quaternion.slerp(t.q, k); t.mesh.visible = here(t.to); }

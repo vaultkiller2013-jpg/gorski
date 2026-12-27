@@ -55,7 +55,7 @@ The map for Be the Monster: 233 rooms, about 115 by 115 metres. Press PLAY on th
 - The hum is made in the browser from tones measured in that video. There is no sound file.
 - Rounds with players are not built yet. For now it is a map to explore.
 
-Three gorilla hybrids live here, each in its own part. The stair hall is safe, and being caught sends you back there. The switch beside the exit door turns them off.
+Three gorilla hybrids live here, each in its own part. The stair hall is safe, and being caught gets you torn apart and sends you back there. The switch beside the exit door turns them off.
 
 - **Borer** has a drill for a hand and a lamp on its helmet. It is slow but keeps coming. It haunts the middle.
 - **Buzzjaw** has a chainsaw. It charges, then stops to rev up again. It has the east side.
@@ -71,7 +71,7 @@ Three gorilla hybrids live here, each in its own part. The stair hall is safe, a
 - `boards.js`, `gorski_boards.json`: write text or pictures on the blank boards, such as the leaderboard
 - `version.js`: the version number shown on the page and on the computer screen at spawn, raised with every update
 - `backrooms/`: the Backrooms map. `index.js` loads and draws it, `hum.js` makes the sound, `hunters.js` puts the monsters in, and the rest is made by the map builder: rooms, light, snow, what can be touched and where monsters can walk
-- `monsters/`: the gorilla hybrids Buzzjaw, Borer and Snips. `index.js` is the brain, `nav.js` finds the way, `bodies.js` moves them, `sound.js` makes their noises, and each has one `.glb` model
+- `monsters/`: the gorilla hybrids Buzzjaw, Borer and Snips. `index.js` is the brain, `nav.js` finds the way, `bodies.js` moves them, `sound.js` makes their noises, and each has one `.glb` model. `gore.js` is what happens when one gets hold of somebody, and `torn.js` cuts the player's gorilla into parts
 - `play/`: everything you can use. `systems.js` ties it together, `screens.js` draws every board, `powers.js` has the menus, `things.js` the items you can hold, `arena.js` the dummies and rounds, `models.js` the item and clothing models, `store.js` the saved players, `panels.js` and `font.js` the touch screens, and `sound.js` the sounds and radio
 - `play/news.js`: the text on the What's New board and the weekly polls
 - `net/`: playing with friends. `room.js` opens the private room, `online.js` ties it to the game, `friend.js` shows one friend, and `pose.js` packs and smooths how a gorilla stands
