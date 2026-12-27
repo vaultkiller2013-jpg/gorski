@@ -21,7 +21,7 @@ export class Game {
     const r = at('recycle') || V(-1.3, 1.345, -6.55), s = at('storage') || V(-1.185, .86, -7.52); this.recycler.tray = r.clone().add(V(-.12, -.74, -.02)); this.recycler.mouth = new T.Box3(r.clone().add(V(-.02, -.30, .58)), r.clone().add(V(.64, .15, 1.40))); this.stashSlot = s.clone().add(V(-.08, -.46, 0)); this.stashOut = s.clone().add(V(-.24, -.44, 0)); this.camDock = at('cam');
     this.pics = thumbnails(this.renderer); this.arena = new Arena(this); this.screens = buildScreens(this, found, this.pics); this.drums(r); this.toast();
     this.arena.add(-3.0, 0, -11.2, { yaw: -Math.PI / 2 }); this.arena.add(-3.0, 0, -13.3, { yaw: -Math.PI / 2 - .3 });
-    [[-16.6, -.80, -20.4, .42, '#ff7a12', 'sunstone', 1], [-10.9, -.82, -21.4, .38, '#16c45a', 'emerald', 2.3], [-12.1, -.84, -17.5, .34, '#e3162e', 'ruby', 4.1]].forEach(a => this.things.addRock(...a)); this.busts();
+    [[-4.4, -3.85, -66.3, .42, '#ff7a12', 'sunstone', 1], [-11.2, -3.88, -53, .38, '#16c45a', 'emerald', 2.3], [5.6, -6.15, -47.4, .34, '#e3162e', 'ruby', 4.1]].forEach(a => this.things.addRock(...a)); this.busts();
     this.skins = {}; this.worn = {}; this.dress(); this.applySettings(); this.dayCheck(); this.camera = null; this.boards?.draw?.('tryon', (c, w, h) => { c.fillStyle = '#060607'; c.fillRect(0, 0, w, h); c.font = '700 17px ui-monospace, Consolas, monospace'; c.fillStyle = INK; c.textBaseline = 'middle'; for (let i = 0; i < 4; i++) c.fillText('TRY ON  -', 20 + i * 128, h / 2 + 1); });
     this.store.on(w => { this.repaint(w); if (w === 'player' || w === 'wear' || w === 'all') this.dress(); if (w === 'player') { this.powers.reset(); this.applySettings(); this.dayCheck(); } });
   }

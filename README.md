@@ -27,6 +27,8 @@ The first test level, a meadow with berries to collect, is still at https://vaul
 
 ## Things to do
 
+- **Explore the basement**: a ramp at spawn leads down to the window hall, warehouses, lockers, recycler room, caves and loading yard.
+- **Break the glass**: run into a big window, punch it hard in VR, or throw something at it. Friends in the room see it break. It is whole again after 2 minutes.
 - **Mod menus**: Teleport is free. Buy Punch, OP and Size on their stands with coins, then use them from your left hand.
 - **Money**: levels, quests, the daily gift and the advent house pay coins. Scrap thrown in the recycler pays bolts.
 - **Stands in the atrium**: PLAY starts Sandbox, Don't Splash or a brawl against the dummies. Press it again to stop. On the Be the Monster stand it takes you to the lobby for the hunts.
@@ -80,6 +82,7 @@ Three gorilla hybrids live here, each in its own part. The stair hall is safe, a
 - `gorski_colliders.json`, `map-collision.js`: what hands and bodies can touch in the map, and the spawn point
 - `rooms.js`: draws only the rooms you can see, to keep the game fast
 - `mirrors.js`: the working mirrors
+- `glass.js`, `gorski_glass.json`: the windows that shatter, and where they are
 - `boards.js`, `gorski_boards.json`: write text or pictures on the blank boards, such as the leaderboard
 - `version.js`: the version number shown on the page and on the computer screen at spawn, raised with every update
 - `backrooms/`: the Backrooms map. `index.js` loads and draws it, `hum.js` makes the sound, `hunters.js` puts the monsters in, and the rest is made by the map builder: rooms, light, snow, what can be touched and where monsters can walk
