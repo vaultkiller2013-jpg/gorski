@@ -27,5 +27,5 @@ export class Hunters {
   /** The player came in or went home. */
   show(yes) { this.open = yes; this.all?.all(yes && this.wanted); if (yes && this.all) this.all.calm = 6; }
   noise(f) { if (this.open !== false) this.all?.noise(f); }
-  update(dt, eye, forward, camera, vr) { if (!this.all) return; this.eye.copy(eye); this.eye.x -= AWAY; this.cam.copy(camera); this.cam.x -= AWAY; this.all.update(dt, { eye: this.eye, forward, camera: vr ? this.eye : this.cam, vr }); }
+  update(dt, eye, forward, camera, vr) { if (!this.all) return; this.eye.copy(eye); this.eye.x -= AWAY; this.cam.copy(camera); this.cam.x -= AWAY; this.all.update(dt, { eye: this.eye, forward, camera: vr ? this.eye : this.cam, vr, others: this.all.others || [] }); }
 }

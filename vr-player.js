@@ -46,6 +46,8 @@ export class VRPlayer {
     else { for (const k of ['index', 'middle', 'ring']) f[k] += y > 0 ? y * (1 - f[k]) : y * (f[k] + .32); f.thumb += y > 0 ? y * (.9 - f.thumb) : 0; f.spread = Math.max(0, -y) * .22; f.swing = i ? 0 : x * .42; }
     return f;
   }
+  // how the head is turned compared with the body, for mirrors and for friends
+  gaze() { const q = new T.Quaternion().setFromAxisAngle(UP, this.yaw - this.bodyYaw).multiply(this.head.q).multiply(new T.Quaternion().setFromAxisAngle(UP, Math.PI)); return new T.Euler().setFromQuaternion(q, 'YXZ'); }
   update(frame, dt) {
     const ref = this.renderer.xr.getReferenceSpace(), vp = frame && ref && frame.getViewerPose(ref); if (!vp) return;
     const hp = vp.transform; const Z = this.size; this.head = { p: V(hp.position.x, hp.position.y, hp.position.z).multiplyScalar(Z), q: new T.Quaternion(hp.orientation.x, hp.orientation.y, hp.orientation.z, hp.orientation.w) };
@@ -68,7 +70,7 @@ export class VRPlayer {
     let d = this.headYaw - this.bodyYaw; d = Math.atan2(Math.sin(d), Math.cos(d)); this.bodyYaw += d * (1 - Math.exp(-8 * dt));
     this.eye = h.add(V(...L.pos));
     const root = this.eye.clone().sub(V(EYES[0], EYES[1], EYES[2]).multiplyScalar(Z).applyAxisAngle(UP, this.bodyYaw));
-    this.avatar.pose({ pos: root.toArray(), yaw: this.bodyYaw, firstPerson: true, scale: Z, dt, hands: L.hands.map((a, i) => {
+    this.avatar.pose({ pos: root.toArray(), yaw: this.bodyYaw, firstPerson: true, scale: Z, dt, look: this.gaze(), hands: L.hands.map((a, i) => {
       const s = i ? -1 : 1, q = new T.Quaternion().setFromAxisAngle(UP, this.yaw).multiply(this.ctl[i].q);
       // grip space: -Z runs forward along the fist, and X points sideways out of the palm or the back of the hand
       let fwd = V(0, -.7, -1).normalize().applyQuaternion(q), back = V(-s, 0, 0).applyQuaternion(q);
