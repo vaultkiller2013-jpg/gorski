@@ -7,6 +7,7 @@ import { Room, newCode, readCode, MOST } from './room.js';
 import { Friend, packThings, THINGS } from './friend.js';
 import { pack } from './pose.js';
 import { VERSION } from '../version.js';
+import { areaOf } from '../rounds/lobby.js';
 const V = (x = 0, y = 0, z = 0) => new T.Vector3(x, y, z), numbers = (a, n, most) => Array.isArray(a) && a.length === n && a.every(v => Number.isFinite(v) && Math.abs(v) <= most);
 const WORDS = { off: 'PLAYING ALONE', joining: 'OPENING THE ROOM', waiting: 'WAITING FOR FRIENDS', on: 'CONNECTED', full: 'THIS ROOM IS FULL', blocked: 'YOUR NETWORKS BLOCK EACH OTHER', lost: 'NO CONNECTION. TRYING AGAIN' };
 export class Online {
@@ -42,9 +43,9 @@ export class Online {
   changed(s) { this.since = 0; const G = this.G; if (s === 'waiting' && this.last === 'joining') G.say('ROOM ' + this.code + ' IS OPEN', 5); if (s === 'full') G.say('THAT ROOM IS FULL. ' + MOST + ' PLAYERS IS THE MOST', 5); if (s === 'blocked') G.say('FOUND A FRIEND, BUT YOUR NETWORKS BLOCK EACH OTHER. TRY OTHER WI-FI', 8); if (s === 'lost') G.say('CAN NOT REACH THE INTERNET', 4); this.last = s; this.tell(); }
   met(id) { const f = new Friend(id, this.G, this.spare, this.ground); f.onHit = (dir, force) => { this.room.send('hit', [dir.x, dir.y, dir.z, Math.min(12, force)].map(v => +v.toFixed(3)), id); this.G.things.burst(f.eye, ['#ffffff', '#ffd23c'], 10, 2, { life: .35 }); this.G.sfx.punch(Math.min(1.2, .3 + force * .08), this.G.eye.distanceTo(f.eye)); }; this.friends.get(id)?.remove(); this.friends.set(id, f); this.room.send('card', this.card(), id); this.thingT = this.poseT = 0; this.tell(); }
   left(id) { const f = this.friends.get(id); if (!f) return; if (f.known) this.G.say(f.name + ' LEFT'); f.remove(); this.friends.delete(id); this.hitAt.delete(id); this.tell(); }
-  card() { const m = this.G.store.me; return { name: this.myName, wear: m.wear, level: m.level, xp: m.xp, vip: m.own.set_vip ? 1 : 0, stats: m.stats, version: VERSION, den: this.inDen() ? 1 : 0, hunted: this.hunted() ? 1 : 0 }; }
+  card() { const m = this.G.store.me; return { name: this.myName, wear: m.wear, level: m.level, xp: m.xp, vip: m.own.set_vip ? 1 : 0, stats: m.stats, version: VERSION, den: this.inDen() && !this.G.round?.live ? 1 : 0, hunted: this.hunted() ? 1 : 0 }; }
   // whether the monsters are awake here. Each player's own switch by the exit door decides that
-  hunted() { const h = this.hunters(); return !!h?.all?.state && h.wanted !== false && this.inDen(); }
+  hunted() { const h = this.hunters(); return !!h?.all?.state && h.wanted !== false && this.inDen() && !this.G.round?.live; }
   // ---- hits and bangs
   struck(d, id) { const f = this.friends.get(id), now = performance.now(); if (!f || !numbers(d, 4, 12) || now - (this.hitAt.get(id) || -1e9) < 200 || f.pos.distanceTo(this.G.eye) > 40) return; this.hitAt.set(id, now); const G = this.G, L = G.loco, dir = V(d[0], d[1], d[2]), force = Math.abs(d[3]); if (dir.length() < .01) return; dir.normalize();
     const k = Math.min(5.5, .8 + force * .42); L.vel[0] += dir.x * k; L.vel[1] += Math.max(0, dir.y * k) + k * .22; L.vel[2] += dir.z * k; const a = Math.min(1, .3 + force * .07); G.buzz(0, a, 90); G.buzz(1, a, 90); G.sfx.punch(Math.min(1.3, .4 + force * .08), 0); G.things.burst(G.eye.clone().addScaledVector(dir, -.4), ['#ffffff', '#ffd23c'], 10, 2, { life: .35 }); }
@@ -74,7 +75,7 @@ export class Online {
   }
   update(dt) {
     if (!this.on) return; const G = this.G, R = this.room, now = performance.now() / 1e3; const was = this.since; this.since += dt; if (was < 25 && this.since >= 25) this.tell(); if (this.asked && (this.asked.t -= dt) <= 0) this.asked = null;
-    if (!this.friends.size) return; const den = this.inDen(), here = p => p.x > this.away / 2 === den;
+    if (!this.friends.size) return; const den = this.inDen() && !G.round?.live, mine = areaOf(G.loco.pos[0]), here = p => areaOf(p.x) === mine;
     if ((this.poseT -= dt) <= 0 && G.avatar.last) { this.poseT = Math.max(0, this.poseT + .05); R.send('pose', pack(G.avatar.last, now)); }
     const list = G.things.list.filter(t => this.shared(t)).slice(-THINGS); list.forEach(t => { t.key ??= ++this.keys; }); if ((this.thingT -= dt) <= 0) { this.thingT = list.some(t => t.held >= 0 || t.still < .3) ? .066 : 1; R.send('things', packThings(list)); }
     if (den !== this.wasDen) { this.wasDen = den; this.cardT = 0; } if ((this.cardT -= dt) <= 0) { this.cardT = 5; R.send('card', this.card()); }

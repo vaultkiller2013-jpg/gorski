@@ -1,7 +1,7 @@
 // Everything the game remembers, kept in this browser only. Each name on the leaderboard is one player with their own save.
 const KEY = 'gorski-save-1';
-export const FRESH = () => ({ name: 'GORILLA', color: '#d8202c', coins: 3750, bolts: 250, xp: 0, level: 1, own: { skin_black: 1 }, wear: { skin: 'skin_black' }, outfits: [], menus: { tp: { own: 1, on: 1 } }, stash: [], rewards: {}, rate: 0, votes: {}, gift: '', house: '', quests: { day: '', ids: [], n: {}, paid: {} },
-  stats: { distance: 0, speed: 0, height: 0, punches: 0, recycled: 0, splash: 0, brawl: 0, monster: 0, time: 0 }, set: { turn: 45, sound: 1, music: 1 } });
+export const FRESH = () => ({ name: 'GORILLA', color: '#d8202c', coins: 3750, bolts: 250, xp: 0, level: 1, own: { skin_black: 1 }, wear: { skin: 'skin_black' }, outfits: [], menus: { tp: { own: 1, on: 1 } }, stash: [], rewards: {}, rate: 0, votes: {}, gift: '', house: '', beast: 'buzzjaw', quests: { day: '', ids: [], n: {}, paid: {} },
+  stats: { distance: 0, speed: 0, height: 0, punches: 0, recycled: 0, splash: 0, brawl: 0, monster: 0, time: 0, streak: 0, best: 0 }, set: { turn: 45, sound: 1, music: 1 } });
 const merge = (a, b) => { for (const k in a) if (b[k] === undefined || b[k] === null) b[k] = a[k]; else if (a[k] && typeof a[k] === 'object' && !Array.isArray(a[k]) && typeof b[k] === 'object') merge(a[k], b[k]); return b; };
 export const need = level => 100 + level * 60;                      // XP from this level to the next
 export const today = () => { const d = new Date(); return d.getFullYear() + '-' + (d.getMonth() + 1) + '-' + d.getDate(); };
