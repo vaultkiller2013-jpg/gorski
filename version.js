@@ -1,5 +1,5 @@
 // The game's version number. Raise it with every update, so players can tell which one their headset has loaded.
-export const VERSION = '1.1';
+export const VERSION = '1.2';
 // Shows it in the corner of the page, and on the computer screen in front of the spawn point for players in VR.
 export function showVersion(boards) {
   const tag = document.createElement('div'); tag.id = 'version'; tag.textContent = 'Version ' + VERSION;

@@ -30,9 +30,22 @@ The first test level, a meadow with berries to collect, is still at https://vaul
 - **Mod menus**: Teleport is free. Buy Punch, OP and Size on their stands with coins, then use them from your left hand.
 - **Money**: levels, quests, the daily gift and the advent house pay coins. Scrap thrown in the recycler pays bolts.
 - **Stands in the atrium**: PLAY starts Sandbox, Don't Splash, Be the Monster or a brawl against the dummies. Press it again to stop.
-- **Leaderboard**: ranks the players saved on this device. Add players on the computer at spawn, which also sets your name, turning and sound.
+- **Leaderboard**: ranks the players saved on this device. In a room with friends it ranks everyone in the room. Add players on the computer at spawn, which also sets your name, turning and sound.
 
-Everything is saved in the browser on your device. There is no online play and nothing costs real money.
+Everything is saved in the browser on your device. Nothing costs real money.
+
+## Play with friends
+
+Headsets, phones and computers can play in the same room, up to 10 players.
+
+1. On the page, press **Friends**, then **Make a room**. In VR, open **FRIENDS** on the computer at spawn.
+2. Press **Copy link** and send it, or tell your friend the 6 letter code.
+
+You see each other's gorillas, hands, clothes and names, and the things people pick up or throw. Punches, snowballs, bangs and traps reach your friends, and the leaderboard ranks everyone in the room. Dummies, rounds, ore rocks and loose scrap are still each player's own, and there is no voice chat.
+
+- A room is private: nobody can come in without the code. Players connect straight to each other, which lets the others in a room see your internet address, so only share a code with people you know.
+- There is no game server and no account. Public Nostr relays make the introduction, and they only see scrambled text.
+- Some school, work and mobile networks refuse direct connections. The game then says that your networks block each other.
 
 ## The Backrooms
 
@@ -61,12 +74,14 @@ Three monsters live here, each in its own part. The stair hall is safe, and bein
 - `monsters/`: Wick, Snowmaw and Tangle. `index.js` is the brain, `nav.js` finds the way, `bodies.js` moves them, `sound.js` makes their noises, and each has one `.glb` model
 - `play/`: everything you can use. `systems.js` ties it together, `screens.js` draws every board, `powers.js` has the menus, `things.js` the items you can hold, `arena.js` the dummies and rounds, `models.js` the item and clothing models, `store.js` the saved players, `panels.js` and `font.js` the touch screens, and `sound.js` the sounds and radio
 - `play/news.js`: the text on the What's New board and the weekly polls
+- `net/`: playing with friends. `room.js` opens the private room, `online.js` ties it to the game, `friend.js` shows one friend, and `pose.js` packs and smooths how a gorilla stands
 - `meadow.html`: the first test level
 - `vr-player.js`: headset and controller input
 - `arm-locomotion.js`: the arm movement physics
 - `gorilla-avatar.js`: poses the gorilla from the hands and body
 - `gorilla.glb`, `gorilla_texture.png`, `gorilla_fur_mask.png`: the character
 - `vendor/three`: three.js 0.180.0 (MIT license), included so the game needs no build step
+- `vendor/trystero`: Trystero 0.27.0 (MIT license), the library that connects players
 
 ## Run it locally
 
