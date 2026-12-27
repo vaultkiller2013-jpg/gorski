@@ -29,7 +29,7 @@ The first test level, a meadow with berries to collect, is still at https://vaul
 
 - **Mod menus**: Teleport is free. Buy Punch, OP and Size on their stands with coins, then use them from your left hand.
 - **Money**: levels, quests, the daily gift and the advent house pay coins. Scrap thrown in the recycler pays bolts.
-- **Stands in the atrium**: PLAY starts Sandbox, Don't Splash, Be the Monster or a brawl against the dummies. Press it again to stop.
+- **Stands in the atrium**: PLAY starts Sandbox, Don't Splash or a brawl against the dummies. Press it again to stop. On the Be the Monster stand it takes you to the lobby for the hunts.
 - **Leaderboard**: ranks the players saved on this device. In a room with friends it ranks everyone in the room. Add players on the computer at spawn, which also sets your name, turning and sound.
 
 Everything is saved in the browser on your device. Nothing costs real money.
@@ -41,19 +41,31 @@ Headsets, phones and computers can play in the same room, up to 10 players.
 1. On the page, press **Friends**, then **Make a room**. In VR, open **FRIENDS** on the computer at spawn.
 2. Press **Copy link** and send it, or tell your friend the 6 letter code.
 
-You see each other's gorillas, hands, clothes and names, and the things people pick up or throw. Punches, snowballs, bangs and traps reach your friends, and the leaderboard ranks everyone in the room. In the Backrooms the same monsters hunt all of you. Dummies, rounds, ore rocks and loose scrap are still each player's own, and there is no voice chat.
+You see each other's gorillas, hands, clothes and names, and the things people pick up or throw. Punches, snowballs, bangs and traps reach your friends, and the leaderboard ranks everyone in the room. In the Backrooms the same monsters hunt all of you. Everybody in the Be the Monster lobby votes and hunts together. Dummies, the other rounds, ore rocks and loose scrap are still each player's own, and there is no voice chat.
 
 - A room is private: nobody can come in without the code. Players connect straight to each other, which lets the others in a room see your internet address, so only share a code with people you know.
 - There is no game server and no account. Public Nostr relays make the introduction, and they only see scrambled text.
 - Some school, work and mobile networks refuse direct connections. The game then says that your networks block each other.
 
+## Be the Monster
+
+Press PLAY on the Be the Monster stand in the atrium, or pick Monster lobby from the teleport menu or the Go to list. The green REGULAR stand leads back.
+
+1. **Vote.** Touch a map, then a mode. The big board counts down and shows your chance to be the monster. That chance grows with every round you were not picked.
+2. **Pick your monster** in the red room: Buzzjaw, Borer or Snips. All three are free.
+3. **Hunt.** The monster has 3 minutes (4 for Shapeshifter) to catch everyone in the Backrooms. Caught players return to the lobby and can watch the Monster Cam.
+
+- **1 Monster** needs 2 players and **2 Monsters** needs 4. In **Shapeshifter** (3 players) the monster looks like any other gorilla until its first grab. In **Infection** (2 players) everyone who is caught joins the hunt.
+- On your own, 1 to 7 bots play along. The panel next to the votes sets how many, and whether you are the monster, a survivor, or whatever chance decides. Bots stay home when friends are in the lobby.
+- In VR the monster grabs with grip. On a screen, click or press E to grab and rip, F to rip in half, Q to let go.
+- Mod menus are off during a hunt. A catch pays 60 coins and a win 150.
+
 ## The Backrooms
 
-The map for Be the Monster: 233 rooms, about 115 by 115 metres. Press PLAY on the Be the Monster stand in the atrium, or pick Backrooms from the teleport menu or the Go to list. The door under the EXIT sign in the stair hall leads back to the lobby.
+The map for Be the Monster: 233 rooms, about 115 by 115 metres. To look around without a hunt, pick Backrooms from the teleport menu or the Go to list. The door under the EXIT sign in the stair hall leads back to the lobby.
 
 - The stair hall, the long corridors, the chair tower, the orange room, the lamp room, the pillar room and the balcony hall follow a video. The rest was made up in the same style.
 - The hum is made in the browser from tones measured in that video. There is no sound file.
-- Rounds with players are not built yet. For now it is a map to explore.
 
 Three gorilla hybrids live here, each in its own part. The stair hall is safe, and being caught gets you torn apart and sends you back there. The switch beside the exit door turns them off.
 
@@ -72,6 +84,7 @@ Three gorilla hybrids live here, each in its own part. The stair hall is safe, a
 - `version.js`: the version number shown on the page and on the computer screen at spawn, raised with every update
 - `backrooms/`: the Backrooms map. `index.js` loads and draws it, `hum.js` makes the sound, `hunters.js` puts the monsters in, and the rest is made by the map builder: rooms, light, snow, what can be touched and where monsters can walk
 - `monsters/`: the gorilla hybrids Buzzjaw, Borer and Snips. `index.js` is the brain, `nav.js` finds the way, `bodies.js` moves them, `sound.js` makes their noises, and each has one `.glb` model. `gore.js` is what happens when one gets hold of somebody, and `torn.js` cuts the player's gorilla into parts
+- `rounds/`: Be the Monster. `index.js` runs the votes and the hunts, `modes.js` lists the maps, modes and monsters, `boards.js` draws the lobby's screens and the Monster Cam, `bots.js` moves the bots, and `lobby.js` loads the room from `lobby.glb`
 - `play/`: everything you can use. `systems.js` ties it together, `screens.js` draws every board, `powers.js` has the menus, `things.js` the items you can hold, `arena.js` the dummies and rounds, `models.js` the item and clothing models, `store.js` the saved players, `panels.js` and `font.js` the touch screens, and `sound.js` the sounds and radio
 - `play/news.js`: the text on the What's New board and the weekly polls
 - `net/`: playing with friends. `room.js` opens the private room, `online.js` ties it to the game, `friend.js` shows one friend, and `pose.js` packs and smooths how a gorilla stands

@@ -4,7 +4,7 @@ import { GorillaAvatar } from '../gorilla-avatar.js';
 import { item, ITEMS, WEAR, SKINS, wearable } from '../play/models.js';
 import { text, width } from '../play/font.js';
 import { Track, toPose, unpack } from './pose.js';
-const V = (x = 0, y = 0, z = 0) => new T.Vector3(x, y, z), IDS = Object.keys(ITEMS), SLOTS = ['hat', 'face', 'neck', 'back'], STATS = ['distance', 'speed', 'height', 'punches', 'recycled', 'splash', 'brawl', 'monster', 'time'];
+const V = (x = 0, y = 0, z = 0) => new T.Vector3(x, y, z), IDS = Object.keys(ITEMS), SLOTS = ['hat', 'face', 'neck', 'back'], STATS = ['distance', 'speed', 'height', 'punches', 'recycled', 'splash', 'brawl', 'monster', 'time', 'streak', 'best'];
 export const THINGS = 24;                                      // how many of one player's things the others see
 const has = (o, k) => typeof k === 'string' && Object.hasOwn(o, k), number = (v, most) => Number.isFinite(v) ? Math.min(most, Math.max(0, v)) : 0;
 /** A copy of a gorilla with bones of its own. */
@@ -44,13 +44,16 @@ export class Friend {
     for (const [key, t] of this.things) if (!keep.has(key)) { t.mesh.removeFromParent(); this.things.delete(key); }
   }
   /** here(position): whether that place is on the map being drawn. */
-  update(dt, now, eye, here) {
-    const a = this.track.get(now), fresh = a && now - this.track.at < 12; this.away = !fresh; let show = false;
-    if (fresh) { const p = toPose(a, dt); this.size = p.scale; if (!this.held) { this.pos.set(...p.pos); this.eye.set(p.pos[0], p.pos[1] + .74 * p.scale, p.pos[2]); } show = this.known && here(this.pos) && this.pos.distanceTo(eye) < 60 && !this.hidden; if (show && !this.held) this.avatar.pose(p); this.yaw = p.yaw; }
-    this.shown = show; this.avatar.model.visible = show; const d = eye.distanceTo(this.eye); this.tag.visible = show && d < 25; if (this.tag.visible) { const k = this.size * Math.max(1, d / 5); this.tag.position.set(this.eye.x, this.eye.y + (this.card.wear.hat ? .56 : .36) * this.size, this.eye.z); this.tag.scale.set(.60 * k, .10 * k, 1); }
+  update(dt, now, eye, here) { const a = this.track.get(now), fresh = a && now - this.track.at < 12; this.away = !fresh; if (fresh) this.show(toPose(a, dt), dt, eye, here); else this.hide(); this.shift(dt, here); }
+  // beast: a monster's body to wear instead of the gorilla. suit: that body while it is still a secret. watched: keep it posed for a camera even when the player can not see it
+  show(p, dt, eye, here) {
+    this.last = p; this.size = p.scale; this.yaw = p.yaw; if (!this.held) { this.pos.set(...p.pos); this.eye.set(p.pos[0], p.pos[1] + .74 * p.scale, p.pos[2]); } const show = this.known && here(this.pos) && this.pos.distanceTo(eye) < 60 && !this.hidden;   // held: a monster has them and gore.js poses them
+    if (show || this.watched) { if (!this.held) this.avatar.pose(p); (this.beast || this.suit)?.pose({ ...p, dt }); }
+    this.shown = show; this.avatar.model.visible = show && !this.beast; if (this.beast) this.beast.group.visible = show; const d = eye.distanceTo(this.eye); this.tag.visible = show && d < 25 && !this.beast; if (this.tag.visible) { const k = this.size * Math.max(1, d / 5); this.tag.position.set(this.eye.x, this.eye.y + (this.card.wear.hat ? .56 : .36) * this.size, this.eye.z); this.tag.scale.set(.60 * k, .10 * k, 1); }
     this.shade.visible = show && d < 25; if (this.shade.visible) { this.shadeT -= dt; if (this.shadeT <= 0) { this.shadeT = .12; this.floor = this.ground([this.pos.x, this.pos.y, this.pos.z]); } this.shade.position.set(this.pos.x, this.floor + .02, this.pos.z); this.shade.rotation.y = this.yaw; this.shade.material.opacity = .45 * Math.min(1, Math.max(0, 1 - (this.pos.y - this.floor) / 1.6)); }
-    const k = 1 - Math.exp(-16 * dt); for (const t of this.things.values()) { t.mesh.position.lerp(t.to, k); t.mesh.quaternion.slerp(t.q, k); t.mesh.visible = here(t.to); }
   }
+  hide() { this.shown = this.avatar.model.visible = this.tag.visible = this.shade.visible = false; if (this.beast) this.beast.group.visible = false; }
+  shift(dt, here) { const k = 1 - Math.exp(-16 * dt); for (const t of this.things.values()) { t.mesh.position.lerp(t.to, k); t.mesh.quaternion.slerp(t.q, k); t.mesh.visible = here(t.to); } }
   remove() { const G = this.G; for (const o of [this.avatar.model, this.tag, this.shade]) o.removeFromParent(); for (const t of this.things.values()) t.mesh.removeFromParent(); this.things.clear(); const i = G.targets.indexOf(this.target); if (i >= 0) G.targets.splice(i, 1);
     this.tagTex.dispose(); this.tag.material.dispose(); this.shade.geometry.dispose(); this.shade.material.dispose(); this.avatar.model.traverse(o => { if (o.isSkinnedMesh) { o.material.dispose(); o.skeleton.dispose(); } }); }
 }
