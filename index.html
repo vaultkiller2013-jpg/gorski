@@ -27,6 +27,7 @@ import {VRPlayer} from './vr-player.js';
 import {createProbe,SPAWN,FLOOR_LIMIT} from './map-collision.js';
 import {Mirrors} from './mirrors.js';
 import {createBoards} from './boards.js';
+import {showVersion} from './version.js';
 const asset=u=>window.ASSETS?.[u]||u,$=i=>document.getElementById(i),V=(x,y,z)=>new T.Vector3(x,y,z),mix=(a,b,t)=>a+(b-a)*t,ease=k=>k*k*(3-2*k),clamp=(x,a,b)=>Math.min(b,Math.max(a,x));
 const ren=new T.WebGLRenderer({canvas:$('c'),antialias:true,stencil:true});ren.setPixelRatio(Math.min(devicePixelRatio,2));
 const sc=new T.Scene();sc.background=new T.Color(0x030305);sc.fog=new T.FogExp2(0x4c4d50,.004);
@@ -40,7 +41,7 @@ const glass=[];let screens;map.scene.traverse(o=>{if(!o.isMesh)return;if(o.mater
 // the long mirror room has no line of sight to the shop, so leave those rooms out while standing in it
 const far=[];map.scene.traverse(o=>{if(o.isMesh&&/^(hub|cosmetics|limited|bundles)_/.test(o.name))far.push(o)});const cull=p=>{const on=!(p.x<-.35&&p.z<-8.3);far.forEach(o=>{o.visible=on})};
 const probe=createProbe(cols);$('msg').remove();
-skin.flipY=false;skin.colorSpace=T.SRGBColorSpace;skin.anisotropy=4;const model=gor.scene;sc.add(model);model.traverse(o=>{if(o.isMesh)o.material=new T.MeshStandardMaterial({map:skin,roughness:.85})});const avatar=new GorillaAvatar(model),mirrors=new Mirrors(sc,glass,avatar),boards=await createBoards(screens,rects);window.boards=boards;
+skin.flipY=false;skin.colorSpace=T.SRGBColorSpace;skin.anisotropy=4;const model=gor.scene;sc.add(model);model.traverse(o=>{if(o.isMesh)o.material=new T.MeshStandardMaterial({map:skin,roughness:.85})});const avatar=new GorillaAvatar(model),mirrors=new Mirrors(sc,glass,avatar),boards=await createBoards(screens,rects);window.boards=boards;showVersion(boards);
 const dot=(()=>{const c=document.createElement('canvas');c.width=c.height=64;const x=c.getContext('2d'),g=x.createRadialGradient(32,32,0,32,32,32);g.addColorStop(0,'#fff');g.addColorStop(.55,'#ffffffcc');g.addColorStop(1,'#fff0');x.fillStyle=g;x.fillRect(0,0,64,64);return new T.CanvasTexture(c)})();
 // soft shadow under the gorilla
 const shade=new T.Mesh(new T.PlaneGeometry(1.25,1.0),new T.MeshBasicMaterial({map:dot,color:0,transparent:true,opacity:.45,depthWrite:false,polygonOffset:true,polygonOffsetFactor:-2}));shade.rotation.order='YXZ';shade.rotation.x=-Math.PI/2;sc.add(shade);
