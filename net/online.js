@@ -18,6 +18,7 @@ export class Online {
     R.on('things', (d, id) => this.friends.get(id)?.setThings(d));
     R.on('hit', (d, id) => this.struck(d, id));
     R.on('fx', (d, id) => this.effect(d, id));
+    R.on('gore', (d, id) => G.gore?.receive(d, id));
     R.on('take', (key, id) => { const t = G.things.list.find(q => q.key === key && this.shared(q) && q.held < 0); if (!t) return; G.things.remove(t); R.send('give', [key, t.id, t.fuse ?? null], id); this.thingT = 0; });
     R.on('give', (d, id) => this.given(d, id));
     R.on('pack', (d, id) => { if (id === this.leader) this.pack = Array.isArray(d) && d.length <= 8 ? d : null; });

@@ -19,7 +19,9 @@ export class ArmLocomotion {
   release(offsets) { this.hands.forEach((h, i) => { h.touch = false; h.p = offsets[i].map((o, k) => this.pos[k] + o); }); }
   // Optional: set this.body = { spheres: [[x,y,z,radius],...], shoulders: [[x,y,z],[x,y,z]] } relative to pos when the
   // body hangs from a tracked headset. Without it, the body stands upright at pos.
+  // Set this.held = [x, y, z] while something else carries the player. The arms then only wave about.
   step(dt, offsets, yaw = 0) {
+    if (this.held) { this.pos = [...this.held]; this.vel = [0, 0, 0]; this.touching = 0; this.hands.forEach((h, i) => { h.touch = false; h.p = offsets[i].map((o, k) => this.pos[k] + o); }); return; }
     const { pos, vel } = this, wasTouching = this.hands.some(h => h.touch);
     vel[1] -= this.gravity * dt;
     const move = vel.map(v => v * dt), fix = [0, 0, 0]; let touching = 0;

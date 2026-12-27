@@ -12,7 +12,7 @@ export class Hunters {
   async build() {
     const den = this.den, M = den.meta, w = await (await fetch(new URL('walk.json', import.meta.url))).json(), bits = Uint8Array.from(atob(w.bits), c => c.charCodeAt(0));
     const cell = (x, z) => den.cell(x, z), zoneOf = (x, z) => +w.zones[Math.floor(cell(x, z) / M.n)][cell(x, z) % M.n];
-    const m = new Monsters({ scene: den.group, probe: (p, r) => den.probe([p[0] + AWAY, p[1], p[2]], r), spawn: { pos: [den.places.Backrooms.pos[0] - AWAY, 0, den.places.Backrooms.pos[2]] }, onCaught: () => this.caught(),
+    const m = new Monsters({ scene: den.group, probe: (p, r) => den.probe([p[0] + AWAY, p[1], p[2]], r), spawn: { pos: [den.places.Backrooms.pos[0] - AWAY, 0, den.places.Backrooms.pos[2]] }, onCaught: () => this.caught(), onGrab: k => !!this.game.gore?.take('me', k.name),
       level: { zoneOf, canSee: (me, p) => den.sees(p.x, p.z), borer: { zones: [1], spots: w.spots[1] }, buzzjaw: { zones: [2], spots: w.spots[2] }, snips: { zones: [3], spots: w.spots[3] } } });
     // the walkable floor was worked out ahead of time, because finding it here would make the game stutter
     m.nav.build = async function (start, zone) { const W = 512, q = []; for (let c = 0; c < W * W; c++) if (bits[c >> 3] >> (c & 7) & 1) { this.y[c] = 0; q.push(c); } const N8 = [1, -1, W, -W, W + 1, W - 1, 1 - W, -W - 1], edge = [];
