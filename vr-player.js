@@ -6,7 +6,7 @@ import { EYES } from './gorilla-avatar.js';
 const V = (x, y, z) => new T.Vector3(x, y, z), UP = V(0, 1, 0);
 export class VRPlayer {
   constructor(o) {
-    Object.assign(this, { spawn: { pos: [0, 0, 0], yaw: 0 }, snapTurn: Math.PI / 4, size: 1, arm: 1, onTouch() {}, onStart() {}, onEnd() {} }, o);
+    Object.assign(this, { spawn: { pos: [0, 0, 0], yaw: 0 }, snapTurn: Math.PI / 4, size: 1, arm: 1, busy: [false, false], poke: [false, false], onTouch() {}, onStart() {}, onEnd() {} }, o);
     this.rig = new T.Group(); this.scene.add(this.rig); this.active = false;
     this.renderer.xr.enabled = true; this.renderer.xr.setReferenceSpaceType('local-floor');
   }
@@ -31,7 +31,21 @@ export class VRPlayer {
     p[0] += a.x - b.x; p[1] += l - low() + .03; p[2] += a.z - b.z; this.loco.release(this.offsets()); this.last = null; }
   offsets() { // hands relative to the rig, in world directions, kept within arm's reach of the shoulders
     return this.ctl.map((c, i) => { const o = c.p.clone().applyAxisAngle(UP, this.yaw), s = V(...this.shoulders()[i]), d = o.clone().sub(s).multiplyScalar(this.arm), max = 1.05 * this.size * this.arm; if (d.length() > max) d.setLength(max); o.copy(s).add(d); return o.toArray(); }); }
-  shoulders() { const h = this.head.p.clone().applyAxisAngle(UP, this.yaw), r = V(.185 * this.size, 0, 0).applyAxisAngle(UP, this.headYaw); return [1, -1].map(s => [h.x + r.x * s, h.y - .24 * this.size, h.z + r.z * s]); }
+  shoulders() { const h = this.head.p.clone().applyAxisAngle(UP, this.yaw), r = V(.14 * this.size, 0, 0).applyAxisAngle(UP, this.headYaw); return [1, -1].map(s => [h.x + r.x * s, h.y - .24 * this.size, h.z + r.z * s]); }
+  // Fingers follow the controller: the trigger is the pointing finger, the grip the others, and resting a thumb on top folds the thumb.
+  // The stick then moves them by hand: down curls, up bends back and fans out, sideways swings. While pointing it steers only that finger.
+  // busy: the hand holds something. poke: the hand is over a screen. The game sets both.
+  pointing(i) { const b = this.ctl[i].pad?.buttons; return !!b && !this.busy[i] && (b[1]?.value || 0) > .5 && (b[0]?.value || 0) < .1 && !b[0]?.touched; }
+  fingers(i, onGround) {
+    const pad = this.ctl[i].pad, b = pad?.buttons; if (!b) return undefined; if (this.busy[i]) return { index: .72, middle: .76, ring: .8, thumb: .75, swing: 0, steer: 0, spread: 0 };
+    const v = k => b[k]?.value || 0, dead = a => Math.abs(a) < .15 ? 0 : (a - Math.sign(a) * .15) / .85, x = dead(pad.axes[2] || 0), y = dead(pad.axes[3] || 0), poke = this.poke[i] && v(0) < .1, point = this.pointing(i) || poke;
+    const f = { index: b[0]?.touched || v(0) > .02 ? .28 + .72 * v(0) : .04, middle: .16 + .84 * v(1), ring: .2 + .8 * v(1), thumb: [2, 3, 4, 5].some(k => b[k]?.touched || v(k) > .1) ? .55 : .02, swing: 0, steer: 0, spread: 0 };
+    if (onGround && v(1) < .5) for (const k of ['index', 'middle', 'ring']) f[k] *= .3;
+    if (poke) { f.index = 0; f.middle = Math.max(f.middle, .85); f.ring = Math.max(f.ring, .9); f.thumb = .6; }
+    if (point) { f.index += y > 0 ? y * .85 : y * .4; f.steer = i && !this.steering ? 0 : x * .6; }
+    else { for (const k of ['index', 'middle', 'ring']) f[k] += y > 0 ? y * (1 - f[k]) : y * (f[k] + .32); f.thumb += y > 0 ? y * (.9 - f.thumb) : 0; f.spread = Math.max(0, -y) * .22; f.swing = i ? 0 : x * .42; }
+    return f;
+  }
   update(frame, dt) {
     const ref = this.renderer.xr.getReferenceSpace(), vp = frame && ref && frame.getViewerPose(ref); if (!vp) return;
     const hp = vp.transform; const Z = this.size; this.head = { p: V(hp.position.x, hp.position.y, hp.position.z).multiplyScalar(Z), q: new T.Quaternion(hp.orientation.x, hp.orientation.y, hp.orientation.z, hp.orientation.w) };
@@ -41,7 +55,8 @@ export class VRPlayer {
     for (const s of frame.session.inputSources) { const i = { left: 0, right: 1 }[s.handedness]; if (i === undefined || !s.gripSpace) continue;
       const g = frame.getPose(s.gripSpace, ref), c = this.ctl[i]; c.pad = s.gamepad; if (g) { const a = g.transform.position, q = g.transform.orientation; c.p.set(a.x, a.y, a.z).multiplyScalar(Z); c.q.set(q.x, q.y, q.z, q.w); } }
     if (!this.placed) { this.bodyYaw = this.headYaw; this.place(); }
-    const x = this.ctl[1].pad?.axes[2] || 0; if (!this.snapTurn) { if (Math.abs(x) > .25) this.rotate(-x * 2.4 * dt); } else if (Math.abs(x) > .7 && !this.turned) { this.turned = true; this.rotate(-Math.sign(x) * this.snapTurn); } else if (Math.abs(x) < .3) this.turned = false;
+    const x = this.ctl[1].pad?.axes[2] || 0; this.steering = this.pointing(1) || !!this.steering && !this.busy[1] && Math.abs(x) > .3;      // the right stick turns, unless the right hand is pointing
+    if (this.steering) this.turned = true; else if (!this.snapTurn) { if (Math.abs(x) > .25) this.rotate(-x * 2.4 * dt); } else if (Math.abs(x) > .7 && !this.turned) { this.turned = true; this.rotate(-Math.sign(x) * this.snapTurn); } else if (Math.abs(x) < .3) this.turned = false;
     const b = this.ctl.some(c => c.pad?.buttons[5]?.pressed); if (b && !this.reset) this.place(); this.reset = b;
     // physics in small even steps, with the hands moved smoothly between frames
     const now = this.offsets(), old = this.last || now, L = this.loco, n = Math.max(1, Math.ceil(dt * 120)), h = this.head.p.clone().applyAxisAngle(UP, this.yaw);
@@ -58,6 +73,6 @@ export class VRPlayer {
       // grip space: -Z runs forward along the fist, and X points sideways out of the palm or the back of the hand
       let fwd = V(0, -.7, -1).normalize().applyQuaternion(q), back = V(-s, 0, 0).applyQuaternion(q);
       if (a.touch) { back = V(...a.n); fwd.addScaledVector(back, -fwd.dot(back)); if (fwd.length() < .3) fwd = Math.abs(a.n[1]) > .5 ? V(Math.sin(this.headYaw), 0, Math.cos(this.headYaw)) : V(0, 1, 0); }
-      return { p: a.p, back, fwd, rate: 30, palm: true }; }) });
+      return { p: a.p, back, fwd, rate: 30, palm: true, fingers: this.fingers(i, a.touch) }; }) });
   }
 }
