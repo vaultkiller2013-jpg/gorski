@@ -26,7 +26,7 @@ export class Game {
     this.store.on(w => { this.repaint(w); if (w === 'player' || w === 'wear' || w === 'all') this.dress(); if (w === 'player') { this.powers.reset(); this.applySettings(); this.dayCheck(); } });
   }
   buzz(i, a, ms) { if (i < 2) this.vr.ctl?.[i]?.pad?.hapticActuators?.[0]?.pulse?.(Math.min(1, a), ms); }
-  applySettings() { this.vr.snapTurn = this.store.me.set.turn * Math.PI / 180; window.monsters?.all(this.store.me.set.scares !== 0); }
+  applySettings() { this.vr.snapTurn = this.store.me.set.turn * Math.PI / 180; }
   dayCheck() { if (rollQuests(this.store.me)) this.store.change('quests'); }
   // ---- money, levels and quests
   earn({ coins = 0, bolts = 0, xp = 0 }) { const m = this.store.me; m.coins += coins; m.bolts += bolts; if (xp) { m.xp += xp; let up = false; while (m.xp >= need(m.level)) { m.xp -= need(m.level); m.level++; up = true; for (const [l, id] of REWARDS) if (l <= m.level && !m.rewards[id]) this.reward(id); } if (up) { this.sfx.level(); m.coins += 100; coins = 1; this.say('LEVEL ' + m.level + '!  +100 COINS', 3.5); } this.store.change('xp'); } if (coins) this.store.change('coins'); if (bolts) this.store.change('bolts'); }
