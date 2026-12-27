@@ -17,6 +17,14 @@ The first test level, a meadow with berries to collect, is still at https://vaul
 | Turn | Right stick | A and D | Swipe sideways |
 | Back to start | B or Y | | |
 
+## Monsters
+
+- **Wick**, a living candle, haunts the long hall and the mine. It is slow but keeps coming.
+- **Snowmaw** hides as a snowdrift in the snowy atrium and the shop. Look for a carrot and twigs sticking out. It is fast for a few seconds, then tires.
+- **Tangle**, a spider made of Christmas lights, roams the shops. It dashes, then stops with its lights dimmed.
+
+The spawn room is safe. Being caught sends you back there. From code or the browser console: `monsters.on('wick', false)`, `monsters.all(true)`, `monsters.speed = 1.3`.
+
 ## Files
 
 - `index.html`: the game, with the Gorski map
@@ -25,6 +33,7 @@ The first test level, a meadow with berries to collect, is still at https://vaul
 - `mirrors.js`: the working mirrors
 - `boards.js`, `gorski_boards.json`: write text or pictures on the blank boards, such as the leaderboard
 - `version.js`: the version number shown on the page and on the computer screen at spawn, raised with every update
+- `monsters/`: Wick, Snowmaw and Tangle. `index.js` is the brain, `nav.js` finds the way, `bodies.js` moves them, `sound.js` makes their noises, and each has one `.glb` model
 - `meadow.html`: the first test level
 - `vr-player.js`: headset and controller input
 - `arm-locomotion.js`: the arm movement physics
