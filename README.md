@@ -22,6 +22,8 @@ The first test level, a meadow with berries to collect, is still at https://vaul
 - `index.html`: the game, with the Gorski map
 - `gorski_map_web.glb`: the map model, with its lighting painted in
 - `gorski_colliders.json`, `map-collision.js`: what hands and bodies can touch in the map, and the spawn point
+- `mirrors.js`: the working mirrors
+- `boards.js`, `gorski_boards.json`: write text or pictures on the blank boards, such as the leaderboard
 - `meadow.html`: the first test level
 - `vr-player.js`: headset and controller input
 - `arm-locomotion.js`: the arm movement physics
