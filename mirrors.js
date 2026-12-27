@@ -31,7 +31,7 @@ export class Mirrors {
     let best = null, near = RANGE; for (const q of this.list) { const l = q.box.distanceToPoint(p); if (l < near && q.n.dot(p) + q.d > 0) { near = l; best = q; } }
     for (const q of this.list) for (const c of q.covers) c.visible = q === best;
     this.flip.visible = !!best; if (!best) return;
-    this.flip.matrix.copy(best.m); this.twin.position.copy(this.avatar.model.position); this.twin.quaternion.copy(this.avatar.model.quaternion);
+    this.flip.matrix.copy(best.m); this.twin.position.copy(this.avatar.model.position); this.twin.quaternion.copy(this.avatar.model.quaternion); this.twin.scale.copy(this.avatar.model.scale);
     for (const n in this.bone) { const a = this.avatar.bone[n], b = this.bone[n]; b.position.copy(a.position); b.quaternion.copy(a.quaternion); b.scale.copy(a.scale); }
     this.bone.head.scale.setScalar(1);
   }

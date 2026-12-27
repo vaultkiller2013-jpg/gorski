@@ -18,8 +18,8 @@ export class GorillaAvatar {
   // o: { pos, yaw, lean, roll, down, look:Euler, firstPerson, dt, hands:[{ p:[x,y,z], back:Vector3, fwd:Vector3, rate, palm }] }
   // back and fwd are world directions: out of the back of the hand, and along the fingers. palm: p is the palm centre, not the wrist.
   pose(o) {
-    const { bone, rest } = this, pos = V(...o.pos), up = V(0, 1, 0), inv = new T.Quaternion().setFromAxisAngle(up, -o.yaw);
-    this.model.position.copy(pos); this.model.rotation.y = o.yaw;
+    const size = o.scale || 1, { bone, rest } = this, pos = V(...o.pos), up = V(0, 1, 0), inv = new T.Quaternion().setFromAxisAngle(up, -o.yaw);
+    this.model.position.copy(pos); this.model.rotation.y = o.yaw; this.model.scale.setScalar(size);
     const bq = new T.Quaternion().setFromEuler(new T.Euler(o.lean || 0, 0, o.roll || 0)), down = o.down || 0;
     bone.body.position.copy(rest.body.l).add(V(0, down, 0).applyQuaternion(this.rootInv));
     this.turn('body', bq); this.turn('head', new T.Quaternion().setFromEuler(o.look || new T.Euler()));
@@ -28,9 +28,9 @@ export class GorillaAvatar {
     this.arms.forEach((A, i) => {
       const h = o.hands[i], k = 1 - Math.exp(-(h.rate || 18) * o.dt);
       A.n.lerp(h.back.clone().applyQuaternion(inv), k).normalize(); A.f.lerp(h.fwd.clone().applyQuaternion(inv), k).normalize();
-      const t = V(...h.p).sub(pos).applyQuaternion(inv); if (h.palm) t.addScaledVector(A.f, -.05);
+      const t = V(...h.p).sub(pos).applyQuaternion(inv).divideScalar(size); if (h.palm) t.addScaledVector(A.f, -.05);
       const S = A.S.clone().sub(body0).applyQuaternion(bq).add(body0); S.y += down;
-      const d = t.clone().sub(S), full = (A.l1 + A.l2) * .997, st = o.firstPerson ? clamp(d.length() / full, 1, 1.6) : 1;   // real arms differ in length, so let the arm stretch
+      const d = t.clone().sub(S), full = (A.l1 + A.l2) * .997, st = o.firstPerson ? clamp(d.length() / full, 1, 2.6) : 1;   // real arms differ in length, so let the arm stretch
       const l1 = A.l1 * st, l2 = A.l2 * st, L = clamp(d.length(), .12, full * st); d.normalize();
       bone['lower_arm' + A.s].position.copy(rest['lower_arm' + A.s].l).multiplyScalar(st); bone['hand' + A.s].position.copy(rest['hand' + A.s].l).multiplyScalar(st);
       const pole = V(A.x * .55, .25, -.8); if (o.firstPerson) pole.set(A.x * .7, -.35, -.6); pole.addScaledVector(d, -pole.dot(d)).normalize();
