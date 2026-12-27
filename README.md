@@ -64,9 +64,10 @@ Press PLAY on the Be the Monster stand in the atrium, or pick Monster lobby from
 
 ## The Backrooms
 
-The map for Be the Monster: 233 rooms, about 115 by 115 metres. To look around without a hunt, pick Backrooms from the teleport menu or the Go to list. The door under the EXIT sign in the stair hall leads back to the lobby.
+The map for Be the Monster: 233 rooms, about 115 by 115 metres, plus an upstairs of 14 rooms around the stair hall. To look around without a hunt, pick Backrooms from the teleport menu or the Go to list. The door under the EXIT sign in the stair hall leads back to the lobby.
 
 - The stair hall, the long corridors, the chair tower, the orange room, the lamp room, the pillar room and the balcony hall follow a video. The rest was made up in the same style.
+- The upstairs follows a second video: the balcony, the furniture pile, the garland doorway with the lamp room behind it, the long corridor and the table stuck on a wall. Take the stairs in the stair hall. How those rooms join up is partly a guess. The three monsters stay downstairs unless a player is the monster.
 - The hum is made in the browser from tones measured in that video. There is no sound file.
 
 Three gorilla hybrids live here, each in its own part. The stair hall is safe, and being caught gets you torn apart and sends you back there. The switch beside the exit door turns them off.
