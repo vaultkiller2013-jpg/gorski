@@ -30,7 +30,6 @@ import {createBoards} from './boards.js';
 import {createRooms} from './rooms.js';
 import {showVersion} from './version.js';
 import {Game} from './play/systems.js';
-import {Monsters} from './monsters/index.js';
 const asset=u=>window.ASSETS?.[u]||u,$=i=>document.getElementById(i),V=(x,y,z)=>new T.Vector3(x,y,z),mix=(a,b,t)=>a+(b-a)*t,ease=k=>k*k*(3-2*k),clamp=(x,a,b)=>Math.min(b,Math.max(a,x));
 const ren=new T.WebGLRenderer({canvas:$('c'),antialias:true,stencil:true});ren.setPixelRatio(Math.min(devicePixelRatio,2));
 const sc=new T.Scene();sc.background=new T.Color(0x030305);sc.fog=new T.FogExp2(0x4c4d50,.004);
@@ -95,19 +94,16 @@ cv.onpointerup=cv.onpointercancel=e=>{if(e.pointerId===ui){ui=null;game.pressing
 const size=()=>{if(ren.xr.isPresenting)return;cam.fov=60;cam.near=.04;cam.far=70;cam.zoom=1;ren.setSize(innerWidth,innerHeight,false);cam.aspect=innerWidth/innerHeight;cam.updateProjectionMatrix()};addEventListener('resize',size);size();
 // ---- VR
 let ac;const thump=f=>{if(!ac)return;const t=ac.currentTime,o=ac.createOscillator(),g=ac.createGain();o.frequency.setValueAtTime(130+Math.random()*30,t);o.frequency.exponentialRampToValueAtTime(55,t+.09);g.gain.setValueAtTime(.35*f,t);g.gain.exponentialRampToValueAtTime(.001,t+.13);o.connect(g).connect(ac.destination);o.start(t);o.stop(t+.14)};
-const vr=new VRPlayer({renderer:ren,scene:sc,camera:cam,loco,avatar,spawn:SPAWN,onTouch:(i,f)=>{thump(f);monsters.noise(f)},onStart(){model.visible=true},onEnd(){game.powers.setSize(game.powers.size);back2();setTimeout(size,100)}});
+const vr=new VRPlayer({renderer:ren,scene:sc,camera:cam,loco,avatar,spawn:SPAWN,onTouch:(i,f)=>thump(f),onStart(){model.visible=true},onEnd(){game.powers.setSize(game.powers.size);back2();setTimeout(size,100)}});
 const vrOK=VRPlayer.supported();$('vr').onclick=async e=>{e.currentTarget.blur();try{ac??=new AudioContext();ac.resume();game.sfx.wake(ac)}catch{}if(!await vrOK){$('help').textContent=self!==top?'VR can not start inside this page. Open the game link in your headset instead.':'No VR headset found. Open this page in your headset\'s own browser, or connect the headset to this PC and use Chrome or Edge.';return}try{await vr.enter()}catch(err){$('help').textContent='VR did not start: '+err.message}};
-// ---- monsters: they roam everywhere except the spawn room, and being caught sends the player back there
-const monsters=new Monsters({scene:sc,probe,spawn:SPAWN,assets:window.ASSETS?.monsters,onCaught(){vr.active?vr.place():back2()}});monsters.load().catch(e=>console.warn('The monsters did not load',e));window.monsters=monsters;
-const mEye=V(),mDir=V(),mCam=V(),hunt=dt=>{cam.getWorldPosition(mCam);if(vr.active&&vr.eye){mEye.copy(vr.eye);mDir.set(Math.sin(vr.headYaw),0,Math.cos(vr.headYaw))}else{mEye.set(loco.pos[0],loco.pos[1]+.74,loco.pos[2]);mDir.set(Math.sin(yaw),0,Math.cos(yaw))}monsters.update(dt,{eye:mEye,forward:mDir,camera:vr.active&&vr.eye?mEye:mCam,vr:vr.active})};
 // ---- menus, items, shops and everything else that can be used
 const teleport=k=>{const q=PLACES[k];if(!q)return;if(vr.active){const old=vr.spawn;vr.spawn={pos:q[0],yaw:q[1]};vr.rotate(q[1]-vr.headYaw);vr.place();vr.spawn=old}else goTo(k)};
 const game=window.game=new Game({rooms,scene:sc,cam,renderer:ren,map:map.scene,rects,loco,vr,avatar,mirrors,skin,furMask,boards,probe,keys:key,yaw:()=>yaw,goTo:teleport});let tap=null,ui=null;const rc=new T.Raycaster();
 function aim(e){if(vr.active)return null;rc.setFromCamera(new T.Vector2(e.clientX/innerWidth*2-1,1-e.clientY/innerHeight*2),cam);return game.ray=rc.ray.clone()}
 cv.addEventListener('pointerdown',()=>game.sfx.wake());$('menu').onclick=e=>{game.key('KeyM');e.currentTarget.blur()};
-let acc=0,last=0;const loop=(t,fr)=>{const dt=clamp((t-last)/1e3,.001,.05);last=t;if(vr.active){time+=dt;game.before(dt);vr.update(fr,dt);if(vr.eye){mirrors.update(vr.eye);rooms.update(vr.eye,look.set(0,0,-1).applyQuaternion(vr.head.q).applyAxisAngle(up1,vr.yaw))}air(dt,loco.pos);if(loco.pos[1]<FLOOR_LIMIT)vr.place();hunt(dt);if(vr.eye){key1.target.position.copy(vr.eye);key1.position.copy(vr.eye).add(V(1,4,1));boxShade([vr.eye.x,vr.eye.y-.7*vr.size,vr.eye.z]);game.update(dt)}ren.render(sc,cam);return}acc+=dt;game.before(dt);while(acc>=H){sim(H);acc-=H}pose(dt);air(dt,loco.pos);hunt(dt);game.update(dt);ren.render(sc,cam)};
+let acc=0,last=0;const loop=(t,fr)=>{const dt=clamp((t-last)/1e3,.001,.05);last=t;if(vr.active){time+=dt;game.before(dt);vr.update(fr,dt);if(vr.eye){mirrors.update(vr.eye);rooms.update(vr.eye,look.set(0,0,-1).applyQuaternion(vr.head.q).applyAxisAngle(up1,vr.yaw))}air(dt,loco.pos);if(loco.pos[1]<FLOOR_LIMIT)vr.place();if(vr.eye){key1.target.position.copy(vr.eye);key1.position.copy(vr.eye).add(V(1,4,1));boxShade([vr.eye.x,vr.eye.y-.7*vr.size,vr.eye.z]);game.update(dt)}ren.render(sc,cam);return}acc+=dt;game.before(dt);while(acc>=H){sim(H);acc-=H}pose(dt);air(dt,loco.pos);game.update(dt);ren.render(sc,cam)};
 const boot=d=>{if(d?.pos){loco.teleport(d.pos);yaw=camYaw=d.yaw}else back2();for(let i=0;i<60;i++){sim(H);pose(H)}ren.setAnimationLoop(loop);window.ready=1};
 const hot=window.claude?.hot;hot?.snapshot?.(()=>({pos:loco.pos,yaw}));
-window.test={vr,hunt,mirrors,loco,key,sim,pose,air,ren,sc,cam,goTo,PLACES,stop(){ren.setAnimationLoop(null)},run(s){for(let i=0;i<s*120;i++){sim(H);if(i%2)pose(H*2)}for(let i=0;i<30;i++)air(.1,loco.pos)},draw(){ren.render(sc,cam);return cv.toDataURL('image/jpeg',.88)},yaw:v=>{if(v!==undefined)yaw=camYaw=v;return yaw},jump:doJump};
+window.test={vr,mirrors,loco,key,sim,pose,air,ren,sc,cam,goTo,PLACES,stop(){ren.setAnimationLoop(null)},run(s){for(let i=0;i<s*120;i++){sim(H);if(i%2)pose(H*2)}for(let i=0;i<30;i++)air(.1,loco.pos)},draw(){ren.render(sc,cam);return cv.toDataURL('image/jpeg',.88)},yaw:v=>{if(v!==undefined)yaw=camYaw=v;return yaw},jump:doJump};
 hot?.ready?hot.ready(boot):boot(hot?.data);
 </script></body></html>

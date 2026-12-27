@@ -27,17 +27,19 @@ The first test level, a meadow with berries to collect, is still at https://vaul
 - **Mod menus**: Teleport is free. Buy Punch, OP and Size on their stands with coins, then use them from your left hand.
 - **Money**: levels, quests, the daily gift and the advent house pay coins. Scrap thrown in the recycler pays bolts.
 - **Stands in the atrium**: PLAY starts Sandbox, Don't Splash, Be the Monster or a brawl against the dummies. Press it again to stop.
-- **Leaderboard**: ranks the players saved on this device. Add players on the computer at spawn, which also sets your name, turning, sound and whether monsters walk around.
+- **Leaderboard**: ranks the players saved on this device. Add players on the computer at spawn, which also sets your name, turning and sound.
 
 Everything is saved in the browser on your device. There is no online play and nothing costs real money.
 
 ## Monsters
 
-- **Wick**, a living candle, haunts the long hall and the mine. It is slow but keeps coming.
-- **Snowmaw** hides as a snowdrift in the snowy atrium and the shop. Look for a carrot and twigs sticking out. It is fast for a few seconds, then tires.
-- **Tangle**, a spider made of Christmas lights, roams the shops. It dashes, then stops with its lights dimmed.
+No monsters walk around the lobby. These three are finished and waiting for the Be the Monster map:
 
-The spawn room is safe. Being caught sends you back there. From code or the browser console: `monsters.on('wick', false)`, `monsters.all(true)`, `monsters.speed = 1.3`.
+- **Wick**, a living candle. It is slow but keeps coming.
+- **Snowmaw** hides as a snowdrift. Look for a carrot and twigs sticking out. It is fast for a few seconds, then tires.
+- **Tangle**, a spider made of Christmas lights. It dashes, then stops with its lights dimmed.
+
+The notes at the top of `monsters/index.js` show how to add them to a map.
 
 ## Files
 
