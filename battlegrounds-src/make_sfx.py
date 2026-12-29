@@ -241,3 +241,25 @@ for side in (0, 1):
         n = int(rng.uniform(.25, 2.0) ** 1.1 * SR); f0 = np.exp(rng.uniform(np.log(1900), np.log(7800))); m = T(.35); seg = np.sin(2 * np.pi * f0 * m) * np.exp(-m * rng.uniform(14, 40)) * rng.uniform(.03, .16); e = min(len(y), n + len(m)); y[n:e] += seg[:e - n]
     L.append(room(y, 2.4, .4, 7000, .015 + .012 * side)[:int(4.2 * SR)])
 save('void_break', np.stack(L), peak=.88)
+
+# ---------------- Sukuna ----------------
+# dismantle: a thin blade of air, there and gone
+d = .34; t = T(d); save('slash', room(shaped(d, lambda s, f: band(f, 5200 * 2 ** (-7 * s), .5) * np.exp(-((s - .035) / .03) ** 2) * 2.4 + band(f, 1500, .8) * np.exp(-s * 38) * .8, 256) + .22 * np.sin(2 * np.pi * 3900 * t + 3 * np.sin(2 * np.pi * 610 * t)) * np.exp(-t * 26), .45, .22, 7000))
+# cleave: heavier, a ringing edge over a low chop
+d = 1.1; t = T(d); x = shaped(d, lambda s, f: band(f, 3600 * 2 ** (-4.5 * s), .8) * np.exp(-((s - .07) / .06) ** 2) * 3 + band(f, 500, 1.1) * np.exp(-s * 13) * 1.2, 512)
+x += .55 * drive(sweep(ecurve(t, (0, 260), (.12, 70), (d, 42))) * np.exp(-t * 7), 3) + .2 * sum(np.sin(2 * np.pi * f * t) * np.exp(-t * k) for f, k in [(1870, 6), (2790, 8), (4310, 11)])
+save('cleave', room(x, 1.1, .3, 5500))
+# skin and muscle parting
+d = .42; t = T(d); save('flesh_cut', room(shaped(d, lambda s, f: band(f, 2600 * 2 ** (-6 * s), .7) * np.exp(-s * 24) * 2.4 + band(f, 700, .7) * np.exp(-((s - .07) / .05) ** 2) * 1.6, 512) + crackle(d, lambda q: 260 * np.exp(-q * 14), 500, 2600, .02) * .8 + .5 * sweep(ecurve(t, (0, 180), (d, 60))) * np.exp(-t * 18), .4, .2))
+# head pulled off: a wet stretch, a crack, a tear
+d = 1.05; t = T(d); x = shaped(d, lambda s, f: (band(f, 420 * 2 ** (2.2 * s), .5) + .6 * band(f, 1500, .6)) * np.interp(s, [0, .3, .34, .5, d], [.1, 1, 1.8, .7, 0]), 512) * 1.6 + crackle(d, lambda q: np.interp(q, [0, .28, .33, .45, d], [30, 220, 700, 120, 0]), 350, 2200, .03) * 1.4
+k = int(.32 * SR); x[k:k + int(.2 * SR)] += 1.1 * drive(sweep(ecurve(T(.2), (0, 900), (.03, 160), (.2, 70))) * np.exp(-T(.2) * 26), 4); save('rip', room(x, .7, .25))
+# fire
+def fire(d, lo=1.): return shaped(d, lambda s, f: band(f, 170 * lo, 1.1) + .45 * band(f, 900, 1.) + .18 * band(f, 3800, .8)) * 1.5
+d = 1.0; t = T(d); save('fire_lit', room(fire(d) * curve(t, (0, 0), (.1, 1.4), (.35, .8), (d, 0)) + crackle(d, lambda q: 60 * np.exp(-q * 3)) * .8, .8, .25))
+d = 1.5; t = T(d); save('fire_smash', room(drive(sweep(ecurve(t, (0, 150), (.15, 52), (d, 34))) * np.exp(-t * 4.5), 4) + fire(d, .8) * curve(t, (0, 1.8), (.25, 1), (d, 0)) + crackle(d, lambda q: 160 * np.exp(-q * 4)) * .8, 1.3, .3))
+d = 5.0; t = T(d); w = lp(rng.standard_normal(len(t)), 7); w = .7 + .35 * w / np.max(np.abs(w)); save('fire_loop', loop(fire(d) * w + crackle(d, lambda q: 16 + 0 * q, 900, 5000, .014) * .8 + .16 * np.sin(2 * np.pi * 55 * t) * w), True, .75)
+d = 1.8; t = T(d); save('fire_shot', room(shaped(d, lambda s, f: band(f, 2400 * 2 ** (-2.6 * s), 1.) * np.exp(-s * 3.2) * 2) + fire(d) * curve(t, (0, 1.6), (.3, 1.2), (d, 0)) + .8 * drive(sweep(ecurve(t, (0, 420), (.1, 95), (d, 40))) * np.exp(-t * 4), 4), 1.6, .35))
+d = 4.2; t = T(d); L = []
+for ch in range(2): L.append(room(1.3 * drive(sweep(ecurve(t, (0, 120), (.2, 44), (d, 24))) * np.exp(-t * 1.5), 5) + fire(d, .7) * curve(t, (0, 2.6), (.5, 1.7), (2, .7), (d, 0)) + shaped(d, lambda s, f: (f > 200) * np.exp(-s * 16) * 1.4) + crackle(d, lambda q: 130 * np.exp(-q * 1.2)) * .9, 2.4, .4))
+save('fire_boom', np.stack(L), peak=.95)

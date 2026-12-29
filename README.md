@@ -15,6 +15,17 @@ A VR anime powers game in the browser. **Play:** https://vaultkiller2013-jpg.git
 - **Black Flash**: with Cursed Energy on, a fist that connects with the dummy has a 1 in 3 chance to hit 2.5 times as hard.
 - **Saw**: lower an arm onto the blade and it comes off at the wrist, elbow or shoulder, whichever is closest. With Cursed Energy on, press B and Y together to grow it back: bone, nerves, arteries, skin, clothes.
 - **Palm combo**: hold the dummy with grip and hit it 3 times with your other open palm.
+- **Change character**: click either thumbstick in VR, or press the Character button on the page. You can play as Gojo or Sukuna.
+
+### Playing as Sukuna
+
+- Trigger puts two fingers up, grip makes a flat hand, both make a fist. His Cursed Energy is red, his hits land 1.6 times as hard as Gojo's, and he heals 1.5 times as fast.
+- **Dismantle barrage**: with Cursed Energy on, point your two fingers ahead and hold them there.
+- **Cleave**: flick your two fingers. The slash follows the flick and takes off arms, legs or a head.
+- **X slash**: hold both grips and cross your flat hands. Two slashes fly out in the direction you face.
+- **Head rip**: grip someone by the head and pull. Letting go of grip drops it.
+- **Flame arrow**: hold two fingers up, grab them with the other hand's grip, smash your hands together twice, then hold grip, pull back and let go.
+- **Gojo dummy**: stands next to the straw one. His reversed cursed technique never stops, so cuts close and lost arms grow back. Losing his head finishes him.
 
 Every sound is original and made by `battlegrounds-src/make_sfx.py`.
 

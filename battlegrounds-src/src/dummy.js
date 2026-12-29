@@ -19,12 +19,15 @@ function burlap(target) {
 }
 
 export class Dummy {
-  constructor(scene, home) {
+  constructor(scene, home, opt = {}) {
+    this.scene = scene; this.name = opt.name || 'Practice Dummy'; this.P = opt.points || P; this.side = opt.side || 0; this.mend = 0; this.lame = false; this.headless = false; this.tug = null; const PP = this.P;
     this.home = home.clone(); this.face = 0; this.hit = { value: 0 }; this.hitC = { value: new V3(1, 1, 1) };
-    this.p = names.map((n) => new V3(...P[n]).add(home)); this.o = this.p.map((v) => v.clone()); this.f = this.p.map(() => new V3());
+    this.p = names.map((n) => new V3(...PP[n]).add(home)); this.o = this.p.map((v) => v.clone()); this.f = this.p.map(() => new V3());
     this.r = names.map((n) => RAD[n] || .065);
     this.s = STICKS.filter(Boolean).map((k) => { const [a, b] = k.split('-').map((n) => at[n]); return [a, b, this.p[a].distanceTo(this.p[b])]; });
-    this.max = 1000; this.hp = 1000; this.dead = false; this.gone = false; this.deadT = 0; this.wait = false; this.state = 'stand'; this.stiff = 1; this.rest = 0; this.acc = 0; this.base = home.clone(); this.center = new V3(); this.onLand = null;
+    this.max = 1000; this.hp = 1000; this.dead = false; this.gone = false; this.deadT = 0; this.wait = false; this.state = 'stand'; this.stiff = 1; this.rest = 0; this.acc = 0; this.base = home.clone(); this.center = new V3(); this.onLand = null; this.parts = []; this.build(scene, opt);
+  }
+  build(scene) {
     const mat = (map, col = 0xffffff) => new THREE.ShaderMaterial({
       uniforms: { ...world, map: { value: map }, uCol: { value: new THREE.Color(col) }, uHit: this.hit, uHitC: this.hitC, uSun: { value: SUN } },
       vertexShader: `varying vec2 vUv; varying vec3 vN,vW; void main(){ vUv=uv; vN=normalize(mat3(modelMatrix)*normal); vW=(modelMatrix*vec4(position,1.)).xyz; gl_Position=projectionMatrix*viewMatrix*vec4(vW,1.); }`,
@@ -36,7 +39,6 @@ export class Dummy {
         #include <colorspace_fragment>
       }` });
     const cloth = mat(burlap(false)), chest = mat(burlap(true)), rope = mat(burlap(false), 0x6e4a28);
-    this.parts = [];
     const cap = (a, b, r0, r1, m = cloth, flat = 1) => {
       const L = this.p[at[a]].distanceTo(this.p[at[b]]), pts = [new THREE.Vector2(0, -L / 2 - r0)];
       for (let i = 1; i <= 5; i++) { const t = i / 5 * Math.PI / 2; pts.push(new THREE.Vector2(Math.sin(t) * r0, -L / 2 - Math.cos(t) * r0)); }
@@ -96,7 +98,17 @@ export class Dummy {
   release() { if (this.pin) this.knock(); }
   // Takes health off. Returns true on the hit that finishes it.
   hurt(n) { if (this.dead) return false; this.hp = Math.max(0, this.hp - n); if (this.hp > 0) return false; this.dead = true; this.deadT = 0; this.knock(); return true; }
-  show(v) { this.gone = !v; for (const [m] of this.parts) m.visible = v; this.head.visible = v; }
+  show(v) { this.gone = !v; for (const q of this.parts) q[0].visible = v && !q.off; this.head.visible = v && !this.headless; }
+  // ---- coming apart. limbs() says where the limbs are, lop() takes one off at t along it.
+  limbs() { const o = []; for (const s of ['L', 'R']) o.push({ key: 'sh' + s, a: this.p[at['sh' + s]], b: this.p[at['el' + s]], w: 0 }, { key: 'el' + s, a: this.p[at['el' + s]], b: this.p[at['ha' + s]], w: 0 }, { key: 'hi' + s, a: this.p[at['hi' + s]], b: this.p[at['kn' + s]], w: .15 }, { key: 'kn' + s, a: this.p[at['kn' + s]], b: this.p[at['ft' + s]], w: .15 }); o.push({ key: 'neck', a: this.p[at.neck], b: this.p[at.head], w: .1 }); return o.filter((l) => !this.missing(l.key)); }
+  missing(key) { return key === 'neck' ? this.headless : !!this.parts.find((q) => q[1] === at[key])?.off; }
+  lop(key, t, gore, dir) {
+    if (key === 'neck') return this.behead(gore, dir); const low = { sh: 'el', hi: 'kn' }[key.slice(0, 2)], take = low ? t < .65 ? [key, low + key[2]] : [low + key[2]] : [key], got = this.parts.filter((q) => !q.off && take.some((k) => at[k] === q[1])); if (!got.length) return null;
+    const ms = got.map((q) => q[0].clone()); got.forEach((q) => { q.off = true; q[0].visible = false; }); this.mend = 7; if (/hi|kn/.test(key)) { this.lame = true; this.knock(); } return gore.straw(ms, this.p[at[take[0]]], dir);
+  }
+  behead(gore, dir) { if (this.headless) return null; this.headless = true; this.head.visible = false; const h = this.head.clone(); h.visible = true; return gore.straw([h], this.p[at.neck], dir); }
+  whole() { this.mend = 0; this.lame = this.headless = false; for (const q of this.parts) q.off = false; this.show(!this.gone); }
+  cut(p, ax, dir, fx) { for (let i = 0; i < 7; i++) fx.parts.add({ p, v: new V3(rand(-1, 1), rand(0, 2), rand(-1, 1)).addScaledVector(dir, rand(1, 4)), c: STRAW, s: rand(.006, .014), s1: .004, kind: 2, g: 7, life: rand(.5, 1.1), drag: .8, st: .03 }); }
   shove(pos, dir, v) { this.p.forEach((p, i) => { this.o[i].addScaledVector(dir, -v * clamp(1.2 - p.distanceTo(pos)) / 120); }); }
   launch(dir, v) { this.knock(); this.p.forEach((p, i) => { this.o[i].copy(p).addScaledVector(dir, -v * rand(.88, 1.12) / 120); }); }
   // Swept along with something heavy that is moving at vel.
@@ -117,9 +129,9 @@ export class Dummy {
     }
     if (this.stiff > 0) {
       const c = Math.cos(this.face), s = Math.sin(this.face), k = this.state === 'stand' ? .09 : this.stiff * .06;
-      names.forEach((n, i) => { const [x, y, z] = P[n]; _w.set(x * c + z * s, y, -x * s + z * c).add(this.base).sub(p[i]); p[i].addScaledVector(_w, k); o[i].addScaledVector(_w, k * .82); });
+      names.forEach((n, i) => { const [x, y, z] = this.P[n]; _w.set(x * c + z * s, y, -x * s + z * c).add(this.base).sub(p[i]); p[i].addScaledVector(_w, k); o[i].addScaledVector(_w, k * .82); });
     }
-    const pin = this.pin; if (pin) o[pin.k].copy(p[pin.k]);
+    const pin = this.pin; if (pin) o[pin.k].copy(p[pin.k]); if (this.tug) p[0].lerp(this.tug, .3); // someone has it by the head
     for (let it = 0; it < 7; it++) {
       if (pin) p[pin.k].lerp(pin.p, it ? .5 : clamp(18 * h * 2));
       for (const [a, b, L] of this.s) { _w.copy(p[b]).sub(p[a]); const l = _w.length() || .001, e = (l - L) / l * .5; p[a].addScaledVector(_w, e); p[b].addScaledVector(_w, -e); }
@@ -139,21 +151,25 @@ export class Dummy {
     while (this.acc >= 1 / 120) { sp = this.step(1 / 120); this.acc -= 1 / 120; this._sp = sp; }
     this.f.forEach((f) => f.set(0, 0, 0));
     if (this.pin) { // hangs upright from the hand that holds it
-      const [x, y, z] = P[names[this.pin.k]], t = Math.atan2(playerPos.x - this.p[at.pel].x, playerPos.z - this.p[at.pel].z); this.face += Math.atan2(Math.sin(t - this.face), Math.cos(t - this.face)) * Math.min(1, dt * 6);
+      const [x, y, z] = this.P[names[this.pin.k]], t = Math.atan2(playerPos.x - this.p[at.pel].x, playerPos.z - this.p[at.pel].z); this.face += Math.atan2(Math.sin(t - this.face), Math.cos(t - this.face)) * Math.min(1, dt * 6);
       const c = Math.cos(this.face), s = Math.sin(this.face); this.base.set(this.pin.p.x - x * c - z * s, Math.max(0, this.pin.p.y - y), this.pin.p.z + x * s - z * c);
     }
     this.center.set(0, 0, 0); this.p.forEach((q) => this.center.add(q)); this.center.divideScalar(this.p.length);
     this.hit.value *= Math.exp(-4.5 * dt);
     if (this.dead) { this.deadT += dt; if (this.wait) this.deadT = Math.min(this.deadT, 2);
-      if (!this.gone && this.deadT > 2.8) { this.show(false); if (this.onGone) this.onGone(); } if (this.deadT > 5.5) { this.dead = false; this.hp = this.max; this.show(true); if (this.onReturn) this.onReturn(); } }
+      if (!this.gone && this.deadT > 2.8) { this.show(false); if (this.onGone) this.onGone(); } if (this.deadT > 5.5) { this.dead = false; this.hp = this.max; this.gone = false; this.whole(); if (this.onReturn) this.onReturn(); } }
     else if (this.frozen) this.rest = 0; else if (this.state === 'down') {
       this.rest = (this._sp || 0) < .5 ? this.rest + dt : 0;
+      if (this.lame) this.rest = Math.min(this.rest, 1);
       if (this.rest > 1.1 && !this.dead && Math.hypot(this.center.x - playerPos.x, this.center.z - playerPos.z) > 9 && this.onReturn) this.onReturn();
       else if (this.rest > 1.3) { const q = this.p[at.pel]; this.state = 'rise'; this.stiff = .01;
         this.base.set(clamp(q.x, -HALF + 1, HALF - 1), 0, clamp(q.z, -HALF + 1, HALF - 1)); this.face = Math.atan2(playerPos.x - this.base.x, playerPos.z - this.base.z); }
     } else if (this.state === 'rise') { this.stiff = Math.min(1, this.stiff + dt * .75); if (this.stiff >= 1) this.state = 'stand'; }
     if (this.center.y < -9 || !isFinite(this.center.y)) this.reset();
-    // draw
+    if (this.mend > 0 && (this.mend -= dt) <= 0 && !this.dead) this.whole();
+    this.draw(dt);
+  }
+  draw() {
     const X = new V3(), Y = new V3(), Z = new V3(), M = new THREE.Matrix4(), side = X.copy(this.p[at.shR]).sub(this.p[at.shL]).normalize().clone();
     for (const [m, a, b] of this.parts) {
       Y.copy(this.p[b]).sub(this.p[a]).normalize(); Z.crossVectors(side, Y); if (Z.lengthSq() < .01) Z.copy(this.p[at.neck]).sub(this.p[at.bk]);
@@ -163,7 +179,8 @@ export class Dummy {
     this.head.quaternion.setFromRotationMatrix(M.makeBasis(X, Y, Z)); this.head.position.copy(this.p[at.head]);
   }
   // Puts it back on its feet at a spot, facing the player.
-  place(x, z, face) { const hp = this.hp; this.reset(); this.hp = hp; this.base.set(x, 0, z); this.face = face; const c = Math.cos(face), s = Math.sin(face); names.forEach((n, i) => { const [a, y, b] = P[n]; this.p[i].set(a * c + b * s + x, y, -a * s + b * c + z); this.o[i].copy(this.p[i]); }); }
-  reset() { this.dead = false; this.hp = this.max; this.show(true); this.base.copy(this.home); this.face = 0; names.forEach((n, i) => { this.p[i].set(...P[n]).add(this.home); this.o[i].copy(this.p[i]); }); this.state = 'stand'; this.stiff = 1; this.pin = null; }
+  place(x, z, face) { const hp = this.hp; this.reset(); this.hp = hp; this.base.set(x, 0, z); this.face = face; const c = Math.cos(face), s = Math.sin(face); names.forEach((n, i) => { const [a, y, b] = this.P[n]; this.p[i].set(a * c + b * s + x, y, -a * s + b * c + z); this.o[i].copy(this.p[i]); }); }
+  reset() { this.dead = false; this.hp = this.max; this.gone = false; this.whole(); this.tug = null; this.base.copy(this.home); this.face = 0; names.forEach((n, i) => { this.p[i].set(...this.P[n]).add(this.home); this.o[i].copy(this.p[i]); }); this.state = 'stand'; this.stiff = 1; this.pin = null; }
 }
-const _v = new V3(), _w = new V3();
+const _v = new V3(), _w = new V3(), STRAW = new THREE.Color(.62, .46, .18);
+export { names as JOINT, at as AT };

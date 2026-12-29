@@ -8,6 +8,9 @@ import { Powers, TUNE } from './powers.js';
 import { Hud } from './hud.js';
 import { Gore } from './gore.js';
 import { Domain } from './domain.js';
+import { Doll } from './doll.js';
+import { Sukuna } from './sukuna.js';
+import { Menu, WHO } from './menu.js';
 
 const $ = (id) => document.getElementById(id);
 const renderer = new THREE.WebGLRenderer({ antialias: true, stencil: true, powerPreference: 'high-performance' });
@@ -21,15 +24,19 @@ addEventListener('resize', () => { if (renderer.xr.isPresenting) return; camera.
 const land = buildWorld(scene); land.blobs[2].set(0, 0, 1, 0); const sign = buildSign(scene);
 const fx = { parts: new Particles(scene), arcs: new Arcs(scene), shocks: new Shocks(scene), sound: new Sound(), shade: new Shade(scene), freeze: 0 };
 const dummy = new Dummy(scene, new V3(0, 0, -.8));
+let doll; const foes = [dummy];
+function wire(dummy) {
 dummy.onLand = (p, v) => { if (v > 4) { fx.parts.smoke(p, .1, 2, new THREE.Color(.6, .53, .4), 1.2, .3); fx.parts.chips(p, .3, 4, 2, 1.2); fx.sound.play('dummy_land', { p, vol: clamp(v / 12, .2, .9), rate: .85 + Math.random() * .35, gap: .09 }); } };
 
-let wallT = 0;
-dummy.onWall = (p, ax, v) => { if (world.uTime.value - wallT < .25) return; wallT = world.uTime.value; const n = new V3(ax === 'x' ? 1 : 0, 0, ax === 'z' ? 1 : 0), c = new THREE.Color(.6, .85, 1); // the barrier ripples
+dummy.wallT = 0;
+dummy.onWall = (p, ax, v) => { if (world.uTime.value - dummy.wallT < .25) return; dummy.wallT = world.uTime.value; const n = new V3(ax === 'x' ? 1 : 0, 0, ax === 'z' ? 1 : 0), c = new THREE.Color(.6, .85, 1); // the barrier ripples
   fx.shocks.add('ring', p, c, .2, 1 + v * .13, .6, n); fx.shocks.add('ring', p, c, .1, .6 + v * .07, .4, n); fx.sound.play('dummy_hit', { p, vol: clamp(v / 18, .4, 1.3), rate: .75 }); };
 dummy.onGone = () => { fx.parts.smoke(dummy.center, .3, 14, new THREE.Color(.8, .84, .9), 2.5, .6); fx.parts.outflow(dummy.center, .3, new THREE.Color(.4, .7, 1), 50, 2.5, .01, 1); };
 dummy.onReturn = () => { // too far to practise on: back in front of the player
   const poof = (q) => { fx.parts.smoke(q, .3, 10, new THREE.Color(.85, .87, .9), 2.2, .55); fx.shocks.add('disc', q, new THREE.Color(.7, .85, 1), .2, 1.8, .4); }; poof(dummy.center);
-  const f = powers.flat, h = pose.head.p, L = HALF - 2, x = clamp(h.x + f.x * 4.8, -L, L), z = clamp(h.z + f.z * 4.8, -L, L); dummy.place(x, z, Math.atan2(h.x - x, h.z - z)); poof(new V3(x, .9, z)); fx.sound.play('dummy_grab', { p: new V3(x, 1, z), rate: .7 }); };
+  const f = powers.flat, h = pose.head.p, L = HALF - 2, s = dummy.side, x = clamp(h.x + f.x * 4.8 - f.z * s, -L, L), z = clamp(h.z + f.z * 4.8 + f.x * s, -L, L); dummy.place(x, z, Math.atan2(h.x - x, h.z - z)); poof(new V3(x, .9, z)); fx.sound.play('dummy_grab', { p: new V3(x, 1, z), rate: .7 }); };
+}
+wire(dummy);
 
 // ---- controllers -----------------------------------------------------------------------------
 const src = [null, null], grips = [null, null];
@@ -40,7 +47,7 @@ for (let i = 0; i < 2; i++) {
 }
 const mk = () => ({ p: new V3(), q: new Q4(), local: new V3(), grip: 0, trigger: 0, face: 0, face2: 0, pose: 'open', charge: 0 });
 const pose = { head: { p: new V3(), q: new Q4() }, hands: [mk(), mk()] };
-let turned = false, fitT = -1, fitMax = 0;
+let turned = false, clicked = false, fitT = -1, fitMax = 0;
 
 function readXR(dt) {
   const cam = renderer.xr.getCamera(); // drives the head; three applies the rig transform
@@ -49,9 +56,10 @@ function readXR(dt) {
     const s = src[i], g = grips[i];
     if (s && g && g.visible) {
       g.matrixWorld.decompose(h.p, h.q, _s); h.q.multiply(WRIST); h.local.copy(rig.worldToLocal(_v.copy(h.p)));
-      const b = s.gamepad ? s.gamepad.buttons : []; h.trigger = b[0] ? b[0].value : 0; h.grip = b[1] ? b[1].value : 0; h.face = b[4] ? b[4].value : 0; h.face2 = b[5] ? b[5].value : 0; // X or A, Y or B
-    } else { h.trigger = h.grip = h.face = h.face2 = 0; restHand(h, i, dt); }
+      const b = s.gamepad ? s.gamepad.buttons : []; h.trigger = b[0] ? b[0].value : 0; h.grip = b[1] ? b[1].value : 0; h.face = b[4] ? b[4].value : 0; h.face2 = b[5] ? b[5].value : 0; h.stick = b[3] ? b[3].value : 0; // X or A, Y or B, stick click
+    } else { h.trigger = h.grip = h.face = h.face2 = h.stick = 0; restHand(h, i, dt); }
   });
+  const click = pose.hands.some((h) => h.stick > .5); if (click && !clicked) menu.show(!menu.on, pose.head.p, powers.flat); clicked = click; menu.input(pose.hands, avatar.tip);
   // Left stick moves where you look, right stick snap-turns around your head.
   const ax = (i) => { const a = src[i]?.gamepad?.axes; return a ? (a.length > 3 ? [a[2], a[3]] : [a[0] || 0, a[1] || 0]) : [0, 0]; };
   const [mx, my] = ax(0), [tx] = ax(1), mag = Math.hypot(mx, my);
@@ -74,11 +82,11 @@ const _v = new V3(), _w = new V3(), _x = new V3(), _s = new V3(), _q = new Q4(),
 const sim = { act: null, t: 0, keep: 'open', yaw: 0, orbit: { a: .62, e: .16, d: 4.1 }, keys: {}, look: new V3(0, 1.3, 2.6) };
 const aimQ = (f, t) => { // grip orientation from finger and thumb directions: fingers = -Y, thumb = -Z
   const y = f.clone().normalize().negate(), z = t.clone().addScaledVector(y, -t.dot(y)).normalize().negate(), x = new V3().crossVectors(y, z); return new Q4().setFromRotationMatrix(new THREE.Matrix4().makeBasis(x, y, z)); };
-const SIDE = { sign: (s) => [[s * .10, 1.38, -.36], [0, 1, -.12], [s * -.25, .1, 1]], over: (s) => [[s * (sim.job[2] || 0), 1.62 - (sim.lower || 0) * .5, -.62], [0, -.1, -1], [s * -1, .3, 0]], pray: (s) => [[s * .045, 1.30, -.34], [0, 1, -.25], [0, .25, 1]], swipeF: (s) => [[s * .12, 1.55, -.74], [s * .1, .3, -1], [s * -1, .1, 0]], palmUp: (s) => [[s * .15, 1.52, -.60], [0, 1, .12], [s * -1, 0, 0]], palmOut: (s) => [[s * .15, 1.40, -.64], [0, 1, -.15], [s * -1, 0, 0]], pushIn: (s) => [[s * .14, 1.28, -.26], [0, 1, -.2], [s * -1, 0, 0]], palmBack: (s) => [[s * .24, 1.30, -.10], [0, 1, -.15], [s * -1, 0, 0]], gripAt: (s) => [[s * .16, 1.44, -.46], [0, .3, -1], [s * -.6, .8, 0]], guard: (s) => [[s * .17, 1.36, -.20], [0, .1, -1], [s * -.3, 1, 0]], jab: (s) => [[s * .05, 1.42, -.70], [0, 0, -1], [s * -.9, .4, 0]], swipeA: (s) => [[s * -.24, 1.45, -.46], [0, .5, -1], [s * -1, .1, 0]], swipeB: (s) => [[s * .62, 1.5, -.36], [s * .5, .4, -1], [s * -1, .1, 0]], rest: (s) => [[s * .30, .86, -.10], [s * .05, -1, -.12], [s * -.1, 0, -1]], show: (s) => [[s * .24, 1.38, -.42], [0, .92, -.4], [s * -1, .1, 0]], aim: (s) => [[s * .16, 1.42, -.52], [s * -.05, .22, -1], [0, 1, .2]], cupL: (s) => [[s * .17, 1.25, -.40], [s * -.25, .1, -1], [0, 1, 0]], wind: (s) => [[s * .34, 1.52, .02], [s * .1, .9, -.2], [s * -1, .2, 0]], thrown: (s) => [[s * .12, 1.42, -.68], [0, .05, -1], [s * -.6, .8, 0]] };
+const SIDE = { aimF: (s) => [[s * .13, 1.47, -.60], [s * -.03, .02, -1], [s * -.3, 1, 0]], flickA: (s) => [[s * .34, 1.42, -.36], [s * .95, .2, -.5], [s * -.1, 1, 0]], flickB: (s) => [[s * .02, 1.40, -.60], [s * -.55, .02, -1], [s * -.1, 1, 0]], xA: (s) => [[s * .24, 1.42, -.40], [s * .25, 1, -.2], [s * -1, .2, 0]], xB: (s) => [[s * -.10, 1.42, -.46 - s * .03], [s * -.62, .8, -.12], [s * -.8, -.6, 0]], fireF: (s) => [[s * .10, 1.34, -.44], [s * -.15, .1, -1], [s * -.3, 1, 0]], apart: (s) => [[s * .30, 1.32, -.40], [s * -.1, .4, -1], [s * -.2, 1, 0]], clap: (s) => [[s * .075, 1.34, -.46], [0, .4, -1], [s * -.2, 1, 0]], bowF: (s) => [[s * .06, 1.45, -.68], [0, .02, -1], [s * -.3, 1, 0]], bowR: (s) => [[s * .10, 1.45, -.12], [s * -.1, .02, -1], [s * -.3, 1, 0]], yank: (s) => [[s * .30, 1.62, -.16], [s * .1, .5, -1], [s * -.6, .8, 0]], sign: (s) => [[s * .10, 1.38, -.36], [0, 1, -.12], [s * -.25, .1, 1]], over: (s) => [[s * (sim.job[2] || 0), 1.62 - (sim.lower || 0) * .5, -.62], [0, -.1, -1], [s * -1, .3, 0]], pray: (s) => [[s * .045, 1.30, -.34], [0, 1, -.25], [0, .25, 1]], swipeF: (s) => [[s * .12, 1.55, -.74], [s * .1, .3, -1], [s * -1, .1, 0]], palmUp: (s) => [[s * .15, 1.52, -.60], [0, 1, .12], [s * -1, 0, 0]], palmOut: (s) => [[s * .15, 1.40, -.64], [0, 1, -.15], [s * -1, 0, 0]], pushIn: (s) => [[s * .14, 1.28, -.26], [0, 1, -.2], [s * -1, 0, 0]], palmBack: (s) => [[s * .24, 1.30, -.10], [0, 1, -.15], [s * -1, 0, 0]], gripAt: (s) => [[s * .16, 1.44, -.46], [0, .3, -1], [s * -.6, .8, 0]], guard: (s) => [[s * .17, 1.36, -.20], [0, .1, -1], [s * -.3, 1, 0]], jab: (s) => [[s * .05, 1.42, -.70], [0, 0, -1], [s * -.9, .4, 0]], swipeA: (s) => [[s * -.24, 1.45, -.46], [0, .5, -1], [s * -1, .1, 0]], swipeB: (s) => [[s * .62, 1.5, -.36], [s * .5, .4, -1], [s * -1, .1, 0]], rest: (s) => [[s * .30, .86, -.10], [s * .05, -1, -.12], [s * -.1, 0, -1]], show: (s) => [[s * .24, 1.38, -.42], [0, .92, -.4], [s * -1, .1, 0]], aim: (s) => [[s * .16, 1.42, -.52], [s * -.05, .22, -1], [0, 1, .2]], cupL: (s) => [[s * .17, 1.25, -.40], [s * -.25, .1, -1], [0, 1, 0]], wind: (s) => [[s * .34, 1.52, .02], [s * .1, .9, -.2], [s * -1, .2, 0]], thrown: (s) => [[s * .12, 1.42, -.68], [0, .05, -1], [s * -.6, .8, 0]] };
 function simulate(dt) {
   const t = sim.t += dt, k = sim.keys; const mv = new V3((k.d ? 1 : 0) - (k.a ? 1 : 0), 0, (k.s ? 1 : 0) - (k.w ? 1 : 0));
   if (mv.lengthSq()) { mv.normalize().applyAxisAngle(_up, sim.orbit.a); rig.position.addScaledVector(mv, 2.6 * dt); const L = HALF - .5; rig.position.x = clamp(rig.position.x, -L, L); rig.position.z = clamp(rig.position.z, -L, L); }
-  const hang = powers.blues.find((b) => b.on && b.state === 'hang'), td = sim.act === 'saw' ? _w.set(rig.position.x, 0, rig.position.z - 1) : hang && sim.act === 'nuke' ? hang.p : dummy.state === 'down' && sim.act !== 'blue' ? _w.set(rig.position.x - Math.sin(sim.yaw), 0, rig.position.z - Math.cos(sim.yaw)) : dummy.center, face = Math.atan2(-(td.x - rig.position.x), -(td.z - rig.position.z)); sim.yaw += Math.atan2(Math.sin(face - sim.yaw), Math.cos(face - sim.yaw)) * damp(5, dt);
+  const foe = SUK.has(sim.act) ? doll : dummy; const hang = powers.blues.find((b) => b.on && b.state === 'hang'), td = sim.act === 'saw' ? _w.set(rig.position.x, 0, rig.position.z - 1) : hang && sim.act === 'nuke' ? hang.p : foe.state === 'down' && sim.act !== 'blue' ? _w.set(rig.position.x - Math.sin(sim.yaw), 0, rig.position.z - Math.cos(sim.yaw)) : foe.center, face = Math.atan2(-(td.x - rig.position.x), -(td.z - rig.position.z)); sim.yaw += Math.atan2(Math.sin(face - sim.yaw), Math.cos(face - sim.yaw)) * damp(5, dt);
   rig.rotation.y = sim.yaw; rig.updateMatrixWorld(true);
   pose.head.p.set(Math.sin(t * .8) * .008, 1.735 + Math.sin(t * 1.6) * .005, 0).applyMatrix4(rig.matrixWorld);
   pose.head.q.setFromEuler(new THREE.Euler(-.03 + Math.sin(t * .6) * .02, sim.yaw, 0, 'YXZ'));
@@ -117,8 +125,17 @@ function simulate(dt) {
     const D = dummy.center, away = Math.hypot(D.x - rig.position.x, D.z - rig.position.z); if (sim.phase !== 'hit' && away > .62) { rig.position.x += (D.x - rig.position.x) / away * 2.6 * dt; rig.position.z += (D.z - rig.position.z) / away * 2.6 * dt; sim.mark = t; if (dummy.state !== 'stand' || t > 9) sim.act = null; }
     else if (!n('palm-launch')) { sim.phase = 'hit'; goal[0] = 'palmOut'; reach[0] = dummy.p[4 - 1]; if (dummy.pin) reach[0] = null; if (dummy.pin) goal[0] = 'gripAt'; btn[0] = u > .45 ? [1, 0] : [0, 0]; goal[1] = 'palmBack'; if (u > .8) { const w = (u - .8) % .75; if (w > .4) { reach[1] = dummy.p[15]; goal[1] = 'palmOut'; speed = 16; } } if (u > 6) sim.act = null; }
     else { goal[1] = 'palmOut'; sim.end ??= t; if (t - sim.end > .8) sim.act = null; }
+  } else if (sim.act === 'barrage') { goal[1] = 'aimF'; btn[1] = [0, 1]; if (t > 3) sim.act = null;
+  } else if (sim.act === 'cleave') { goal[1] = t < .75 ? 'flickA' : 'flickB'; btn[1] = [0, t < 1.05 ? 1 : 0]; speed = t < .75 ? 9 : 26; if (t > 1.5) sim.act = null;
+  } else if (sim.act === 'xslash') { goal[0] = goal[1] = t < .6 ? 'xA' : 'xB'; btn[0] = btn[1] = [1, 0]; speed = t < .6 ? 9 : 20; if (t > 1.5) sim.act = null;
+  } else if (sim.act === 'rip') { const D = doll.p[0], away = Math.hypot(D.x - rig.position.x, D.z - rig.position.z); if (sim.phase !== 'hit' && away > .55) { rig.position.x += (D.x - rig.position.x) / away * 2.8 * dt; rig.position.z += (D.z - rig.position.z) / away * 2.8 * dt; sim.mark = t; if (doll.state !== 'stand' || t > 9) sim.act = null; }
+    else { sim.phase = 'hit'; goal[1] = 'gripAt'; btn[1] = [u > .6 ? 1 : 0, 0]; if (u < .85) reach[1] = D; else { goal[1] = 'yank'; speed = 5; } if (u > 2.6) sim.act = null; }
+  } else if (sim.act === 'arrow') { // grab the fingers, smash twice, pull back, let go
+    if (!n('fire-lit')) { goal[1] = 'fireF'; goal[0] = 'clap'; btn[1] = [0, 1]; if (t > .5) reach[0] = avatar.tip[1]; btn[0] = [t > .95 ? 1 : 0, 0]; sim.mark = t; if (t > 4) sim.act = null; }
+    else if (!n('fire-smash-2')) { goal[0] = goal[1] = u % .7 < .38 ? 'apart' : 'clap'; speed = 15; btn[1] = [0, 1]; btn[0] = [1, 0]; sim.m2 = t; if (u > 5) sim.act = null; }
+    else { const w = t - sim.m2; goal[1] = 'bowF'; goal[0] = w < .35 ? 'clap' : 'bowR'; speed = 7; btn[1] = [0, 1]; btn[0] = [w < 1.5 ? 1 : 0, 0]; if (w > 3.2) sim.act = null; }
   } else if (sim.keep !== 'open') { goal[0] = goal[1] = 'show'; btn[0] = btn[1] = { point: [1, 0], two: [0, 1], fist: [1, 1] }[sim.keep]; }
-  if (!sim.act && powers.domain.casting) goal[1] = 'sign';
+  if (powers.who === 'gojo' && !sim.act && powers.domain.casting) goal[1] = 'sign';
   pose.hands.forEach((h, i) => {
     const s = i ? 1 : -1, [p, f, th] = SIDE[goal[i]](s); _v.set(...p);
     if (circ) { const a = t * 9.5 + (i ? 0 : Math.PI); _v.set(Math.cos(a) * .13 * circ + s * .13 * (1 - circ), 1.25 + Math.sin(a) * .13 * circ, -.42 + s * .02); }
@@ -126,7 +143,7 @@ function simulate(dt) {
     h.local.lerp(_v, circ ? damp(30, dt) : damp(speed, dt)); h.p.copy(h.local).applyMatrix4(rig.matrixWorld);
     _q.copy(rig.quaternion).multiply(aimQ(new V3(...f), new V3(...th))); h.q.slerp(_q, damp(speed * 1.2, dt)); [h.grip, h.trigger] = btn[i];
   });
-  const o = sim.orbit; sim.look.lerp(_v.set(rig.position.x, 1.25, rig.position.z).add(_w.copy(dummy.center).setY(1.1).sub(_v).multiplyScalar(.4).clampLength(0, 2)), damp(4, dt));
+  const o = sim.orbit; sim.look.lerp(_v.set(rig.position.x, 1.25, rig.position.z).add(_w.copy(foe.center).setY(1.1).sub(_v).multiplyScalar(.4).clampLength(0, 2)), damp(4, dt));
   // Step back so the big finishes fit in view.
   const far = powers.purple.nukes[0]?.p || (sim.act === 'nuke' && powers.blues.find((b) => b.on && b.state === 'hang')?.p); sim.wide = lerp(sim.wide || 0, far ? 1 : 0, damp(3, dt)); let ang = o.a; if (far) sim.far = far.clone();
   if (sim.wide > .01 && sim.far) { const q = Math.atan2(rig.position.x - sim.far.x, rig.position.z - sim.far.z) + .42; ang = o.a + Math.atan2(Math.sin(q - o.a), Math.cos(q - o.a)) * sim.wide; }
@@ -134,23 +151,30 @@ function simulate(dt) {
 }
 
 // ---- loop ----------------------------------------------------------------------------------------------
-const hud = new Hud(scene, dummy); let avatar, powers, gore, last = 0; const camP = new V3();
+const SUK = new Set(['barrage', 'cleave', 'xslash', 'rip', 'arrow']), cast = {}; let hud, menu, avatar, powers, gore, last = 0; const camP = new V3();
 function frame(now) {
   const dt = clamp((now - last) / 1000, .001, .05); last = now; world.uTime.value += dt; beginEnergy();
   const xr = renderer.xr.isPresenting; if (xr) readXR(dt); else simulate(dt);
   camera.getWorldPosition(camP); if (xr) camP.copy(pose.head.p);
   if (xr) fx.sound.listen(pose.head.p, pose.head.q); else fx.sound.listen(camera.getWorldPosition(_x), camera.getWorldQuaternion(_q)); gore.input(pose.hands, powers.ce); powers.update(dt, pose.hands, pose.head, rig); avatar.update(dt, pose, powers.out, camP); gore.update(dt);
   const fdt = dt * (fx.freeze > 0 ? .06 : 1); fx.freeze -= dt; // a Black Flash holds the hit, never the player's own hands
-  dummy.update(fdt, pose.head.p); hud.update(dt, camP, powers.flat); fx.parts.update(fdt); fx.arcs.update(dt, camP); fx.shocks.update(dt); fx.shade.update(dt, camera.getWorldPosition(_x));
-  land.blobs[0].set(avatar.hips.x, avatar.hips.z, .55, .5); const c = dummy.center; land.blobs[1].set(c.x, c.z, .5 + c.y * .22, clamp(.62 - c.y * .16, 0, .6));
+  for (const D of foes) D.update(fdt, pose.head.p); hud.update(dt, camP, powers.flat); fx.parts.update(fdt); fx.arcs.update(dt, camP); fx.shocks.update(dt); fx.shade.update(dt, camera.getWorldPosition(_x));
+  land.blobs[0].set(avatar.hips.x, avatar.hips.z, .55, .5); const c = dummy.center; land.blobs[1].set(c.x, c.z, .5 + c.y * .22, clamp(.62 - c.y * .16, 0, .6)); const e = doll.center; land.blobs[3].set(e.x, e.z, .42 + e.y * .2, doll.gone ? 0 : clamp(.62 - e.y * .16, 0, .6));
   if (!window.game?.blind) renderer.render(scene, camera);
 }
 
+// Swap who you are playing as.
+function become(who) {
+  if (who === powers.who) return; const C = cast[who], old = avatar; old.visible(false); avatar = C.avatar; avatar.fit(old.eyeH || 1.735); avatar.lastHips = new V3(0, 99, 0); avatar.yaw = old.yaw; avatar.visible(true); avatar.showHead(!renderer.xr.isPresenting);
+  powers.become(who, avatar); gore.use(C.body); gore.common.uTone.value.copy(avatar.uni.uTone.value); window.game.avatar = avatar; sim.act = null; menu.now = who; paint(who);
+  const p = avatar.hips.copy(pose.head.p).setY(1); const { shocks, parts } = fx, c = powers.tone; shocks.add('disc', p, c, .3, 4, .6); shocks.add('flash', p, c, .4, 2.4, .4); parts.outflow(p, .4, c, 70, 3, .012, .8); fx.sound.play('ce_on', { p, vol: .8, rate: who === 'sukuna' ? .7 : 1.1 }); hud.hint('Playing as ' + WHO.find((w) => w.id === who).name);
+}
+function paint(who) { sign.who(who); document.body.dataset.who = who; $('who').textContent = 'Character: ' + WHO.find((w) => w.id === who).name; document.querySelectorAll('[data-pick]').forEach((b) => b.setAttribute('aria-pressed', b.dataset.pick === who)); }
 function present(on) {
   avatar.showHead(!on); document.body.classList.toggle('xr', on);
   if (on) { rig.add(camera); rig.rotation.set(0, 0, 0); rig.position.set(0, 0, 4.2); camera.position.set(0, 0, 0); camera.quaternion.identity(); fitT = 0; fitMax = 0; }
   else { scene.add(camera); avatar.fit(1.735); camera.fov = 55; camera.aspect = innerWidth / innerHeight; camera.updateProjectionMatrix(); renderer.setSize(innerWidth, innerHeight); }
-  dummy.reset(); gore.whole(); powers.domain.stop(); if (powers.ce) powers.setCE(false);
+  menu.show(false); for (const D of foes) D.reset(); gore.whole(); if (on) setTimeout(() => hud.hint('Click a stick to change character'), 1500); powers.domain.stop(); if (powers.ce) powers.setCE(false);
 }
 let session = null;
 async function enterVR() {
@@ -165,9 +189,10 @@ async function setupXR() {
   const b = $('vr'), ok = navigator.xr && await navigator.xr.isSessionSupported('immersive-vr').catch(() => false);
   if (ok) { b.disabled = false; b.onclick = enterVR; } else { b.textContent = 'No headset here'; $('note').textContent = 'Open this page in your headset’s browser to play in VR. You can try the powers here first.'; }
 }
-function act(n) { fx.sound.start(); if (n === 'energy') { powers.setCE(!powers.ce); return; } if (n === 'void') { if (sim.act) return; powers.setCE(true); powers.domain.press(pose.hands); return; } if (n === 'heal') { if (!powers.ce) powers.setCE(true); gore.arms.forEach((A) => gore.regrow(A)); return; } if (n === 'saw' && !sim.act) { const k = (sim.nth = (sim.nth || 0) + 1) % 3; sim.job = [[1, .55, .17], [0, .14, .19], [1, -.04, .2]][(k + 2) % 3]; if (gore.arms[sim.job[0]].cut) sim.job[0] = 1 - sim.job[0]; sim.lower = 0; } if (!['point', 'two', 'fist'].includes(n)) { if (sim.act) return; sim.keep = 'open'; sim.act = n; sim.t = 0; sim.mark = 0; sim.phase = null; sim.end = undefined; sim.from = powers.clock + .001; if (n !== 'palm' && n !== 'saw') powers.setCE(true); } else sim.keep = sim.keep === n ? 'open' : n; document.querySelectorAll('[data-act]').forEach((b) => b.blur()); }
+function act(n) { fx.sound.start(); if (n === 'energy') { powers.setCE(!powers.ce); return; } if (n === 'void') { if (powers.who !== 'gojo') return; if (sim.act) return; powers.setCE(true); powers.domain.press(pose.hands); return; } if (n === 'heal') { if (!powers.ce) powers.setCE(true); gore.arms.forEach((A) => gore.regrow(A)); return; } if (n === 'saw' && !sim.act) { const k = (sim.nth = (sim.nth || 0) + 1) % 3; sim.job = [[1, .55, .17], [0, .14, .19], [1, -.04, .2]][(k + 2) % 3]; if (gore.arms[sim.job[0]].cut) sim.job[0] = 1 - sim.job[0]; sim.lower = 0; } if (!['point', 'two', 'fist'].includes(n)) { if (sim.act) return; if (SUK.has(n) && powers.who !== 'sukuna') return; if (n === 'rip' && (doll.dead || doll.state !== 'stand')) doll.reset(); sim.keep = 'open'; sim.act = n; sim.t = 0; sim.mark = 0; sim.phase = null; sim.end = undefined; sim.from = powers.clock + .001; if (n !== 'palm' && n !== 'saw' && n !== 'rip') powers.setCE(true); } else sim.keep = sim.keep === n ? 'open' : n; document.querySelectorAll('[data-act]').forEach((b) => b.blur()); }
 document.querySelectorAll('[data-act]').forEach((b) => b.addEventListener('click', () => act(b.dataset.act)));
 addEventListener('keydown', (e) => { const k = e.key.toLowerCase(); sim.keys[k] = true; if (!e.repeat && { q: 1, e: 1 }[k]) act(k === 'q' ? 'blue' : 'red'); }); addEventListener('keyup', (e) => { sim.keys[e.key.toLowerCase()] = false; });
+const box = $('pick'); $('who').onclick = () => { fx.sound.start(); box.showModal(); }; box.addEventListener('click', (e) => { const b = e.target.closest('[data-pick]'); if (b) become(b.dataset.pick); if (b || e.target === box || e.target.id === 'shut') box.close(); });
 const el = renderer.domElement, ptr = new Map(); let pinch = 0;
 el.addEventListener('pointerdown', (e) => { ptr.set(e.pointerId, [e.clientX, e.clientY]); el.setPointerCapture(e.pointerId); pinch = 0; });
 el.addEventListener('pointermove', (e) => { const p = ptr.get(e.pointerId); if (!p) return; const dx = e.clientX - p[0], dy = e.clientY - p[1]; p[0] = e.clientX; p[1] = e.clientY; const o = sim.orbit;
@@ -175,10 +200,10 @@ el.addEventListener('pointermove', (e) => { const p = ptr.get(e.pointerId); if (
 for (const n of ['pointerup', 'pointercancel']) el.addEventListener(n, (e) => { ptr.delete(e.pointerId); pinch = 0; });
 el.addEventListener('wheel', (e) => { e.preventDefault(); sim.orbit.d = clamp(sim.orbit.d * Math.exp(e.deltaY * .001), 1.2, 9); }, { passive: false });
 
-Avatar.load(scene).then((a) => {
-  avatar = a; powers = new Powers(scene, fx, dummy, avatar, land, hud);
+Promise.all([Avatar.load(scene, 'gojo', { frame: true }), Avatar.load(scene, 'sukuna'), Avatar.load(scene, 'gojo', { wounds: true })]).then(([a, s, g]) => {
+  avatar = a; doll = new Doll(scene, new V3(2.4, 0, -.3), g, fx); wire(doll); foes.push(doll); hud = new Hud(scene, foes); menu = new Menu(scene, become); powers = new Powers(scene, fx, foes, avatar, land, hud); powers.sukuna = new Sukuna(scene, powers);
   powers.haptic = (i, v, ms) => { const g = src[i]?.gamepad, h = g?.hapticActuators?.[0]; try { if (h?.pulse) h.pulse(clamp(v), ms); } catch { /* optional */ } };
-  gore = new Gore(scene, avatar, fx, powers.haptic, (t) => hud.hint(t)); powers.domain = new Domain(scene, powers, [land.out, sign, avatar.mirrorG, gore.sawG, ...gore.splats.map((s) => s.m)]);
-  scene.add(camera); pose.hands.forEach((h, i) => h.local.set(i ? .3 : -.3, .9, -.1)); $('load').remove(); renderer.setAnimationLoop(frame); setupXR();
-  let clock = 0; window.game = { step: (n = 1, dt = 1 / 60) => { renderer.setAnimationLoop(null); while (n--) { clock ||= last; clock += dt * 1000; frame(clock); } }, avatar, powers, gore, dummy, pose, rig, sim, camera, renderer, scene, fx, act, enterVR, TUNE, RED };
+  gore = new Gore(scene, avatar, fx, powers.haptic, (t) => hud.hint(t)); powers.gore = gore; gore.common.uTone.value.copy(a.uni.uTone.value); doll.attach(gore); cast.gojo = { avatar: a, body: gore.me }; cast.sukuna = { avatar: s, body: gore.body(s) }; s.visible(false); powers.domain = new Domain(scene, powers, [land.out, sign, avatar.mirrorG, gore.sawG, ...gore.splats.map((s) => s.m)]);
+  scene.add(camera); pose.hands.forEach((h, i) => h.local.set(i ? .3 : -.3, .9, -.1)); $('load').remove(); renderer.setAnimationLoop(frame); setupXR(); paint('gojo');
+  let clock = 0; window.game = { step: (n = 1, dt = 1 / 60) => { renderer.setAnimationLoop(null); while (n--) { clock ||= last; clock += dt * 1000; frame(clock); } }, avatar, powers, gore, dummy, doll, foes, menu, become, cast, pose, rig, sim, camera, renderer, scene, fx, act, enterVR, TUNE, RED };
 }).catch((e) => { console.error(e); $('load').textContent = 'The game files did not load. Refresh the page to try again.'; });

@@ -22,6 +22,10 @@ button[aria-pressed=true]{background:#f3f7fb;color:#17202b}
 button:disabled{opacity:.75;cursor:default}
 #vr{background:#f3f7fb;color:#17202b;border-color:#f3f7fb}
 .v{background:#0b1030;border-color:#b9c8ff}.k{background:#0a0607;border-color:#ff3344}.p{background:#6a22c9;border-color:#d3a8ff}.b{background:#0f55c4;border-color:#8cc4ff}.r{background:#b51f1c;border-color:#ff9d92}
+body:not([data-who=sukuna]) .s,body[data-who=sukuna] .g{display:none}.f{background:#b84a06;border-color:#ffb45e}
+.act{display:flex;gap:10px;flex-wrap:wrap;justify-content:flex-end}
+dialog{border:0;border-radius:12px;background:#17202b;color:#f3f7fb;padding:20px;width:min(560px,calc(100vw - 24px));max-height:calc(100dvh - 24px);overflow:auto}dialog::backdrop{background:#07101acc}
+h2{font-size:20px;margin:0 0 14px}.cards{display:grid;grid-template-columns:1fr 1fr;gap:12px;margin-bottom:14px}.cards button{padding:0 0 12px;display:flex;flex-direction:column;align-items:stretch;overflow:hidden;white-space:normal;text-align:center;min-width:0}.cards img{width:100%;height:auto;display:block;margin-bottom:10px}.cards b{font-size:18px}.cards span{font-size:14px;font-weight:400;padding:0 8px}.cards button[aria-pressed=true]{outline:3px solid #ffd479;outline-offset:-3px}
 body.xr .bot{display:none}
 @media(max-width:600px){.bot{gap:7px}.bot button{min-height:44px;padding:0 11px;font-size:14px}}
 </style>
@@ -29,8 +33,9 @@ body.xr .bot{display:none}
 <body>
 <div id="stage"></div>
 <div id="load">Loading the battleground</div>
-<div class="bar top"><div><h1>Anime Game Battlegrounds</h1><p id="note">Drag to look around. Put on your headset and press Enter VR to play.</p></div><button id="vr" disabled>Enter VR</button></div>
-<div class="bar bot"><button data-act="energy">Cursed Energy</button><button class="b" data-act="blue">Lapis Blue</button><button class="b" data-act="maxblue">Max Blue</button><button class="r" data-act="red">Reversal Red</button><button class="r" data-act="maxred">Max Red</button><button class="p" data-act="purple">Hollow Purple</button><button class="p" data-act="nuke">Purple Nuke</button><button class="v" data-act="void">Infinite Void</button><button data-act="punch">Punch</button><button class="k" data-act="black">Black Flash</button><button data-act="palm">Palm combo</button><button class="r" data-act="saw">Saw</button><button class="b" data-act="heal">Heal</button></div>
-<script type="module" src="game.js?v=9"></script>
+<div class="bar top"><div><h1>Anime Game Battlegrounds</h1><p id="note">Drag to look around. Put on your headset and press Enter VR to play.</p></div><div class="act"><button id="who">Character: Gojo</button><button id="vr" disabled>Enter VR</button></div></div>
+<dialog id="pick" aria-labelledby="pt"><h2 id="pt">Choose your character</h2><div class="cards"><button data-pick="gojo"><img src="assets/pic_gojo.jpg" alt="" width="360" height="420"><b>Gojo</b><span>Blue, Red, Purple, Infinite Void</span></button><button data-pick="sukuna"><img src="assets/pic_sukuna.jpg" alt="" width="360" height="420"><b>Sukuna</b><span>Dismantle, Cleave, Flame Arrow</span></button></div><button id="shut">Close</button></dialog>
+<div class="bar bot"><button data-act="energy">Cursed Energy</button><button class="g b" data-act="blue">Lapis Blue</button><button class="g b" data-act="maxblue">Max Blue</button><button class="g r" data-act="red">Reversal Red</button><button class="g r" data-act="maxred">Max Red</button><button class="g p" data-act="purple">Hollow Purple</button><button class="g p" data-act="nuke">Purple Nuke</button><button class="g v" data-act="void">Infinite Void</button><button class="s k" data-act="barrage">Dismantle Barrage</button><button class="s k" data-act="cleave">Cleave</button><button class="s k" data-act="xslash">X Slash</button><button class="s r" data-act="rip">Rip Head Off</button><button class="s f" data-act="arrow">Flame Arrow</button><button data-act="punch">Punch</button><button class="k" data-act="black">Black Flash</button><button data-act="palm">Palm combo</button><button class="r" data-act="saw">Saw</button><button class="b" data-act="heal">Heal</button></div>
+<script type="module" src="game.js?v=10"></script>
 </body>
 </html>

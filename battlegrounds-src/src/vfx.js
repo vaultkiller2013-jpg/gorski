@@ -1,7 +1,7 @@
 import * as THREE from 'three';
 import { world, NOISE_GLSL, V3, clamp, rand, randDir, smooth } from './shared.js';
 
-export const BLUE = new THREE.Color(.10, .42, 1), RED = new THREE.Color(1, .07, .05), WHITE = new THREE.Color(1, 1, 1);
+export const BLUE = new THREE.Color(.10, .42, 1), RED = new THREE.Color(1, .07, .05), WHITE = new THREE.Color(1, 1, 1), FIRE = new THREE.Color(1, .33, .03);
 // Glow that keeps its colour against a bright sky: bright parts also cover what is behind them.
 const ADD = { transparent: true, depthWrite: false, blending: THREE.CustomBlending, blendSrc: THREE.OneFactor, blendDst: THREE.OneMinusSrcAlphaFactor };
 const glow = (f) => { const i = f.lastIndexOf('}'); return f.slice(0, i) + ' vec3 g_=min(gl_FragColor.rgb,vec3(1.)); gl_FragColor=vec4(g_,clamp(max(g_.r,max(g_.g,g_.b))*.88,0.,1.)); }'; };
@@ -16,7 +16,7 @@ export class Particles {
     const m = new THREE.Mesh(g, new THREE.ShaderMaterial({
       transparent: true, depthWrite: false, blending: THREE.CustomBlending, blendSrc: THREE.OneFactor, blendDst: THREE.OneMinusSrcAlphaFactor,
       vertexShader: `attribute vec4 iP,iV,iC; attribute vec2 iS; varying vec2 vQ,vS; varying vec4 vC; varying float vK;
-      void main(){ vQ=position.xy; vS=iS; vC=iC; vK=iV.w; vec4 c=viewMatrix*vec4(iP.xyz,1.); if(vK>2.5&&vK<3.5&&iP.w>.05) vC.a*=smoothstep(.25,1.3,-c.z); /* big flames thin out up close */ vec3 v=(viewMatrix*vec4(iV.xyz,0.)).xyz;
+      void main(){ vQ=position.xy; vS=iS; vC=iC; vK=iV.w; vec4 c=viewMatrix*vec4(iP.xyz,1.); if(vK>2.5&&vK<3.48&&iP.w>.05) vC.a*=smoothstep(.25,1.3,-c.z); /* big flames thin out up close */ vec3 v=(viewMatrix*vec4(iV.xyz,0.)).xyz;
         float l=length(v.xy); vec2 ax=l>.0001?v.xy/l:vec2(1.,0.); float st=min(length(v),1.2);
         c.xy+=ax*position.x*(iP.w+st)+vec2(-ax.y,ax.x)*position.y*iP.w; gl_Position=projectionMatrix*c; }`,
       // vK: 0 = glowing spark, 1 = soft smoke, 2 = solid chip (torn grass, dirt)
@@ -28,7 +28,7 @@ export class Particles {
         else if(vK>2.5){ // drawn flame: dark outline, flat blue, pale heart, eaten away from the tip as it dies
           float x=vQ.x*.5+.5, w=pow(1.-x,.75)*smoothstep(0.,.22,x)*1.15; float wob=(n3(vec3(vQ.x*2.2-vS.y*3.,vS.x*40.,vS.y*2.))-.5)*.9*x;
           float d=w-abs(vQ.y+wob)-(1.-vC.a)*.55-(n3(vec3(vQ.x*2.6-vS.y*5.,vQ.y*4.5,vS.x*70.))-.5)*.75; if(d<.02) discard;
-          float b=smoothstep(.15,.2,d), h=smoothstep(.5,.72,d); vec3 c=mix(mix(vC.rgb*.16,vC.rgb*1.05,b),vec3(.45,.8,1.),h); a=mix(.5,.74,b); gl_FragColor=vec4(min(c,vec3(1.))*a,a); }
+          float b=smoothstep(.15,.2,d), h=smoothstep(.5,.72,d); vec3 c=mix(mix(vC.rgb*.16,vC.rgb*1.05,b),vC.b>.5?vec3(.45,.8,1.):vC.g>.2?vec3(1.,.93,.5):vec3(1.,.42,.34),h); a=mix(.5,.74,b)*(1.-clamp((vK-3.)/.45,0.,1.)); gl_FragColor=vec4(min(c,vec3(1.))*a,a); }
         else { if(abs(vQ.x)+abs(vQ.y)>1.||vC.a<.05) discard; gl_FragColor=vec4(pow(vC.rgb,vec3(.4545)),1.); }
       }` }));
     m.frustumCulled = false; m.renderOrder = 20; scene.add(m);
@@ -45,7 +45,7 @@ export class Particles {
       }
       q.v.y -= q.g * dt; q.v.multiplyScalar(Math.exp(-q.drag * dt)); q.p.addScaledVector(q.v, dt);
       if (q.kind === 2 && q.p.y < .02) { q.p.y = .02; q.v.set(0, 0, 0); }
-      const k = q.t / q.life, fade = q.kind === 2 ? (k > .85 ? 0 : 1) : q.kind === 3 ? Math.min(1, k * 10) * (1 - k * k) : q.kind === 4 ? 1 - k ** 4 : Math.min(1, k * 8) * (1 - k);
+      const k = q.t / q.life, fade = q.kind === 2 ? (k > .85 ? 0 : 1) : q.kind >= 3 && q.kind < 3.5 ? Math.min(1, k * 10) * (1 - k * k) : q.kind === 4 ? 1 - k ** 4 : Math.min(1, k * 8) * (1 - k);
       this.aP.setXYZW(n, q.p.x, q.p.y, q.p.z, q.s + (q.s1 - q.s) * k * (q.s1 > q.s ? 1 : .7));
       this.aV.setXYZW(n, q.v.x * q.st, q.v.y * q.st, q.v.z * q.st, q.kind); this.aC.setXYZW(n, q.c.r, q.c.g, q.c.b, q.a * fade); this.aS.setXY(n, q.seed, q.t);
       L[n++] = q;
@@ -65,7 +65,7 @@ export class Particles {
       this.add({ p, v: new V3(Math.cos(a) * out * rand(.4, 1.2), up * rand(.4, 1.3), Math.sin(a) * out * rand(.4, 1.2)), c: grass ? CH[(Math.random() * 3) | 0] : DIRT, s: grass ? rand(.007, .013) : rand(.01, .024), s1: .006, kind: 2, g: to ? 0 : 7, life: to ? rand(.8, 1.5) : rand(1.2, 2.4), to, pull: 11, swirl: 6, drag: .7, st: grass ? .02 : .004 }); }
   }
   // one tongue of cursed energy
-  flame(p, v, size, life = .32, c = BLUE, a = 1) { this.add({ p, v, c, s: size * rand(.75, 1.25), s1: size * .5, life: life * rand(.7, 1.3), a, kind: 3, drag: .8, st: size * 1.3 / Math.max(.3, v.length()) }); }
+  flame(p, v, size, life = .32, c = BLUE, a = 1, thin = 0) { this.add({ p, v, c, s: size * rand(.75, 1.25), s1: size * .5, life: life * rand(.7, 1.3), a, kind: 3 + thin * .45, drag: .8, st: size * 1.3 / Math.max(.3, v.length()) }); }
   sparks(p, n, v0, v1, size, life) { for (let i = 0; i < n; i++) this.add({ p, v: randDir().multiplyScalar(rand(v0, v1)), s: size * rand(.5, 1.4), life: life * rand(.5, 1.3), kind: 4, drag: 2.4, g: 1.5, st: .035 }); }
   // broken earth, bigger than the grass chips
   rocks(p0, r, count, up, to = null) { for (let i = 0; i < count; i++) { const a = rand(6.28), q = Math.sqrt(Math.random()) * r; this.add({ p: new V3(p0.x + Math.cos(a) * q, .08, p0.z + Math.sin(a) * q), v: new V3(rand(-1, 1), up * rand(.5, 1.3), rand(-1, 1)), c: Math.random() < .5 ? DIRT : ROCK, s: rand(.035, .1), s1: .03, kind: 2, g: to ? 0 : 7, life: rand(1, 2), to, pull: 8, swirl: 9, drag: .8, st: .003 }); } }
@@ -191,7 +191,7 @@ export class Shade {
 // ---- sound: files made by make_sfx.py, placed where they happen --------------------------------------
 const ONE = ['blue_form', 'blue_grab', 'blue_throw', 'blue_end', 'red_charge', 'red_burst', 'red_fizzle', 'clash', 'dummy_hit', 'dummy_land',
   'punch_wind', 'dummy_grab', 'palm_hit', 'palm_launch', 'max_ready', 'max_push', 'max_sweep', 'max_end', 'maxred_charge', 'maxred_burst',
-  'ce_on', 'ce_off', 'purple_charge', 'flick', 'purple_shot', 'purple_nuke', 'ko', 'black_flash', 'saw_cut', 'heal_bone', 'heal_flesh', 'heal_cloth', 'void_cast', 'void_break'], LOOPS = ['blue_gather', 'blue_pull', 'max_blue', 'ce_loop', 'purple_loop', 'saw_loop', 'void_loop'];
+  'ce_on', 'ce_off', 'purple_charge', 'flick', 'purple_shot', 'purple_nuke', 'ko', 'black_flash', 'saw_cut', 'heal_bone', 'heal_flesh', 'heal_cloth', 'void_cast', 'void_break', 'slash', 'cleave', 'flesh_cut', 'rip', 'fire_lit', 'fire_smash', 'fire_shot', 'fire_boom'], LOOPS = ['fire_loop', 'blue_gather', 'blue_pull', 'max_blue', 'ce_loop', 'purple_loop', 'saw_loop', 'void_loop'];
 export class Sound {
   constructor() {
     this.buf = {}; this.loops = {}; this.last = {}; this.log = [];

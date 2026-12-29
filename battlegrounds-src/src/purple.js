@@ -64,13 +64,13 @@ export class Purple {
   // Maximum Red leaves the palm as a bolt. A Blue that is hanging in the air draws it in.
   redBolt(p, aim) { let to = null, best = .82; for (const b of this.P.blues) if (b.on && (b.state === 'hang' || b.state === 'max')) { const c = b.p.clone().sub(p).normalize().dot(aim); if (c > best) { best = c; to = b; } } this.shots.push({ p: p.clone(), dir: aim.clone(), r: .24, t: 0, ring: 0, to }); }
   fly(dt) {
-    const P = this.P, { parts, shocks } = P.fx, D = P.dummy; let bolt = false;
+    const P = this.P, { parts, shocks } = P.fx; let bolt = false;
     this.shots = this.shots.filter((s) => {
       s.t += dt; if (s.to && s.to.on) s.dir.lerp(_v.copy(s.to.p).sub(s.p).normalize(), damp(14, dt)).normalize(); s.p.addScaledVector(s.dir, (s.purple ? PT.shotSpeed * smooth(-.1, .25, s.t) : 26) * dt); const out = Math.max(Math.abs(s.p.x), Math.abs(s.p.z)) > HALF - .5;
       if (s.purple) {
         s.r = lerp(s.r, 1.25, damp(4, dt)); if (s.p.y < s.r * .75) { s.p.y = s.r * .75; s.dir.y = Math.max(0, s.dir.y); s.dir.normalize(); } this.pos.copy(s.p); this.o.set(s.p, s.r, 1.4, dt); this.halo(s.p, s.r, dt, 1.2); P.out.flutter = 1; if (s.p.y < 3.2) { const c = this.land.cut; if (!s.cut) { s.cut = true; this.scar = 0; c[0].set(s.p.x, s.p.z, s.p.x, s.p.z); } this.scar = 1; c[0].z = s.p.x; c[0].w = s.p.z; c[1].x = s.r * 1.15; } // the ground it passes over is erased
         if (P.beat) { P.streaks(s.p, s.dir.clone().negate(), PURPLE, 12, 5, 18, .6); if (s.p.y < 3.5) { parts.chips(s.p, 1.6, 14, 7, 4); parts.smoke(_v.set(s.p.x, .3, s.p.z), .6, 2, DUST, 3, .9); } } if ((s.ring -= dt) < 0) { s.ring = .06; shocks.add('ring', s.p, PURPLE, s.r, s.r * 3, .4, s.dir); }
-        if (!D.dead && D.center.distanceTo(s.p) < s.r + 1.1) { D.launch(s.dir, 30); P.hit(9999, '#d9a8ff'); s.end = s.t + .4; } if (out || s.t > (s.end ?? 1.5) || s.t > 1.5) { this.o.set(s.p, 0, 0, dt); this.nuke(s.p, .85); return false; } return true;
+        P.each((D) => { if (!D.dead && D.center.distanceTo(s.p) < s.r + 1.1) { D.launch(s.dir, 30); P.hit(9999, '#d9a8ff'); s.end ??= s.t + .4; } }); if (out || s.t > (s.end ?? 1.5) || s.t > 1.5) { this.o.set(s.p, 0, 0, dt); this.nuke(s.p, .85); return false; } return true;
       }
       bolt = true; this.bolt.set(s.p, s.r, 1.3, dt); addEnergy(s.p, RED, 3, 6, -2.5); if (P.beat) { P.streaks(s.p, s.dir.clone().negate(), RED, 8, 3, 12, .5); parts.outflow(s.p, .1, RED, 4, 3, .01, .35); if (s.p.y < 2.5) parts.chips(s.p, .8, 4, 4, 2); }
       for (const b of P.blues) if (b.on && (b.state === 'hang' || b.state === 'max') && b.p.distanceTo(s.p) < b.r + .75) { b.on = false; b.vis.set(b.p, 0, 0, dt); this.bolt.set(s.p, 0, 0, dt); P.say('red-meets-blue'); this.nuke(b.p, 1.25, true); return false; }
@@ -88,7 +88,7 @@ export class Purple {
       for (let i = 1; i < 4; i++) P.later(i * .17, () => { shocks.add('shell', p, i % 2 ? PALE : PURPLE, 1, (9 + i * 4) * m, 1.1); shocks.add('disc', p, PURPLE, 1, (12 + i * 6) * m, 1.2); });
       parts.outflow(p, .5, PURPLE, 330, 24 * m, .04, 1.1); parts.outflow(p, .5, PALE, 90, 13, .025, 1); parts.chips(p, 6 * m, 170, 13, 9); for (let i = 0; i < 14; i++) arcs.add(p, p.clone().addScaledVector(randDir(), rand(3, 8) * m), [PURPLE, RED, BLUE][i % 3], .06, .35, .28);
       P.boomRing(p, PURPLE, 2.2, 20); const S = this.land.blobs[2]; S.x = p.x; S.y = p.z; S.z = 7 * m; this.scorch = 1;
-      const D = P.dummy, d = D.center.clone().sub(p), l = d.length(); if (!D.gone && l < 17 * m) { D.launch(d.setY(Math.abs(d.y) + 2.5).normalize(), 34); if (!D.dead) P.hit(9999, '#d9a8ff'); }
+      P.each((D) => { const d = D.center.clone().sub(p), l = d.length(); if (!D.gone && l < 17 * m) { D.launch(d.setY(Math.abs(d.y) + 2.5).normalize(), 34); if (!D.dead) P.hit(9999, '#d9a8ff'); } });
     });
   }
   blow(dt) { // the dome, its smoke column and the embers that drift down

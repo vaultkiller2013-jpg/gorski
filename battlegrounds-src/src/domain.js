@@ -89,7 +89,7 @@ export class Domain {
   pose(hands) { if (this.state === 'sign' || (this.state === 'grow' && this.t < .8)) { if (!hands[1].gone) { hands[1].pose = 'cross'; hands[1].charge = this.state === 'sign' ? clamp(this.t / DT.sign) * .5 : 0; } } }
   get casting() { return this.state === 'sign' || this.state === 'grow'; }
   close() { const P = this.P; if (this.state !== 'open' && this.state !== 'grow') return; this.state = 'break'; this.t = 0; this.show(true); P.fx.sound.play('void_break', { vol: 1.7 }); P.both(.8, 400); P.say('domain-breaks'); }
-  stop() { if (!this.on) return; this.state = null; this.R = 0; this.dome.visible = this.floor.visible = this.inkG.visible = false; this.floor.material.depthWrite = true; this.P.dummy.frozen = false; world.uVoid.value.set(0, 0, 0, 0); this.show(true); }
+  stop() { if (!this.on) return; this.state = null; this.R = 0; this.dome.visible = this.floor.visible = this.inkG.visible = false; this.floor.material.depthWrite = true; for (const q of this.P.foes) q.frozen = false; world.uVoid.value.set(0, 0, 0, 0); this.show(true); }
   show(v) { if (this.shown === v) return; this.shown = v; for (const g of this.hide) g.visible = v; }
 
   update(dt) {
@@ -102,13 +102,13 @@ export class Domain {
     }
     if (this.state === 'grow') { const k = clamp(t / DT.grow); this.R = .15 + DT.size * k ** 3.4; u.uOpen.value = 1; P.out.flutter = 1; if (k >= 1) { this.state = 'open'; this.t = 0; this.show(false); this.floor.material.depthWrite = false; this.inkG.visible = true; this.inkG.matrixAutoUpdate = false; this.inkG.matrix.makeBasis(u.uX.value, u.uY.value, u.uH.value).setPosition(this.center); P.say('domain-open'); } }
     if (this.state === 'open') { loop = .75; this.R = DT.size; this.uInk.value = t * .85; u.uOpen.value = Math.exp(-t * .9); if (t > DT.hold) { this.close(); return; } }
-    if (this.state === 'break') { const k = clamp(t / DT.shatter); u.uBreak.value = Math.max(.001, k); this.floor.material.depthWrite = true; this.uInk.value = Math.min(this.uInk.value, Math.max(0, .75 * (1 - k * 3.5))); this.inkG.visible = this.uInk.value > 0; loop = .5 * (1 - k); if (D.frozen && k > .45) this.free(); if (k >= 1) { this.stop(); this.cool = DT.rest; P.say('domain-over'); return; } }
+    if (this.state === 'break') { const k = clamp(t / DT.shatter); u.uBreak.value = Math.max(.001, k); this.floor.material.depthWrite = true; this.uInk.value = Math.min(this.uInk.value, Math.max(0, .75 * (1 - k * 3.5))); this.inkG.visible = this.uInk.value > 0; loop = .5 * (1 - k); if (k > .45 && P.foes.some((q) => q.frozen)) this.free(); if (k >= 1) { this.stop(); this.cool = DT.rest; P.say('domain-over'); return; } }
     u.uR.value = this.R; this.dome.position.copy(this.center); this.dome.scale.setScalar(Math.max(.001, this.R)); this.floor.position.x = this.center.x; this.floor.position.z = this.center.z; this.floor.scale.set(Math.max(.001, this.R), 1, Math.max(.001, this.R)); u.uP.value.copy(P.avatar.hips); u.uQ.value.copy(D.center);
     const br = this.state === 'break' ? smooth(.35, 1, t / DT.shatter) : 0; if (this.state === 'grow' || this.state === 'open' || this.state === 'break') world.uVoid.value.set(this.center.x, this.center.z, this.R, 1 - br);
     // Whoever is inside knows everything at once and cannot move.
-    if (!this.caught && this.R > 0 && this.state !== 'sign' && D.center.distanceTo(this.center) < this.R) { this.caught = true; D.frozen = true; D.flash(WHITE, 1); P.say('dummy-frozen'); }
-    if (D.frozen && !D.gone && P.beat) { const h = D.p[0]; if (Math.random() < .55) { const a = randDir().multiplyScalar(rand(1.2, 3.2)).add(h); if (a.y < .1) a.y = .1; parts.add({ p: a, v: h.clone().sub(a).multiplyScalar(1.7), c: Math.random() < .6 ? WHITE : PALE, s: rand(.004, .009), life: .55, st: .13, a: .8 }); } if (Math.random() < .05) arcs.add(h, h.clone().addScaledVector(randDir(), rand(.2, .4)), PALE, .004, .12, .35); D.flash(PALE, .22 + .12 * Math.sin(world.uTime.value * 5)); }
+    P.each((D) => { if (!D.frozen && !D.gone && this.R > 0 && (this.state === 'grow' || this.state === 'open') && D.center.distanceTo(this.center) < this.R) { this.caught = true; D.frozen = true; D.flash(WHITE, 1); P.say('dummy-frozen'); }
+    if (D.frozen && !D.gone && P.beat) { const h = D.p[0]; if (Math.random() < .55) { const a = randDir().multiplyScalar(rand(1.2, 3.2)).add(h); if (a.y < .1) a.y = .1; parts.add({ p: a, v: h.clone().sub(a).multiplyScalar(1.7), c: Math.random() < .6 ? WHITE : PALE, s: rand(.004, .009), life: .55, st: .13, a: .8 }); } if (Math.random() < .05) arcs.add(h, h.clone().addScaledVector(randDir(), rand(.2, .4)), PALE, .004, .12, .35); D.flash(PALE, .22 + .12 * Math.sin(world.uTime.value * 5)); } });
     sound.loop('void_loop', loop, P.headP);
   }
-  free() { const D = this.P.dummy; D.frozen = false; if (!D.gone && !D.dead) D.knock(); this.P.say('dummy-free'); }
+  free() { for (const D of this.P.foes) { if (!D.frozen) continue; D.frozen = false; if (!D.gone && !D.dead) D.knock(); } this.P.say('dummy-free'); }
 }
