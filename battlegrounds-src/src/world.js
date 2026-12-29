@@ -110,6 +110,7 @@ const GOJO = ({ head, line }) => {
   head('Dismantle', '#ff6a5c'); line('Point two fingers ahead and hold them there.');
   head('Cleave', '#ff6a5c'); line('Flick your two fingers. It cuts the way you flick,'); line('and takes off arms, legs and heads.');
   head('X slash', '#ff6a5c'); line('Hold both grips and cross your hands in front of you.');
+  head('World Cutting Slash', '#ff6a5c'); line('Hold grip on one hand and swing it. It cuts the way you'); line('swing, through everything in front of you.');
   head('Grab', '#ff6a5c'); line('Grip someone by the head and pull to rip it off.'); line('Grip the body to hold them, then hit with a palm.');
   head('Flame Arrow', '#ffb45e'); line('1. Hold two fingers up on one hand.'); line('2. Grab those fingers with the other hand (grip).'); line('3. Smash your hands together twice.'); line('4. Hold grip, pull that hand back, and let go.');
   head('Malevolent Shrine', '#ff6a5c'); line('Hold both triggers and press your hands together.'); line('Do it again to end it early.');
@@ -121,7 +122,7 @@ const GOJO = ({ head, line }) => {
 function board(text) {
   const W = 1024, H = 1815, c = document.createElement('canvas'); c.width = W; c.height = H; const g = c.getContext('2d');
   g.fillStyle = '#17202b'; g.fillRect(0, 0, W, H); g.strokeStyle = '#d8b46a'; g.lineWidth = 10; g.strokeRect(14, 14, W - 28, H - 28);
-  let y = 22; const head = (s, col) => { y += 56; g.fillStyle = col; g.font = 'bold 46px sans-serif'; g.fillText(s, 56, y); }, line = (s) => { y += 41; g.fillStyle = '#eef3f7'; g.font = '34px sans-serif'; g.fillText(s, 56, y); };
+  let y = 22; const head = (s, col) => { y += 52; g.fillStyle = col; g.font = 'bold 46px sans-serif'; g.fillText(s, 56, y); }, line = (s) => { y += 39; g.fillStyle = '#eef3f7'; g.font = '34px sans-serif'; g.fillText(s, 56, y); };
   text({ head, line });
   const tx = new THREE.CanvasTexture(c); tx.colorSpace = THREE.SRGBColorSpace; tx.anisotropy = 8;
   const s = new THREE.Group(), w = 1.6, h = w * H / W, m = new THREE.Mesh(new THREE.PlaneGeometry(w, h), new THREE.MeshBasicMaterial({ map: tx }));

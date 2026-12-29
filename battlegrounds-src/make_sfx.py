@@ -299,3 +299,11 @@ save('heart_rip', room(x, .6, .22))
 d = 1.7; t = T(d); x = np.zeros(len(t))
 for at, f, a in [(.02, 62, 1), (.24, 78, .7), (.87, 62, 1), (1.09, 78, .7)]: q = np.maximum(0, t - at); x += a * drive(np.sin(2 * np.pi * (f * q + 1.3 * (1 - np.exp(-q * 45)))) * np.exp(-q * 21) * (t > at), 3) + a * .35 * shaped(d, lambda s, fr: band(fr, 420, .6) * (s > at) * np.exp(-max(0, s - at) * 40) * 3, 256)
 save('heart_beat', x * np.minimum(1, (d - t) / .02), True, .85)
+# World Cutting Slash: the air is sucked away, one razor line, then everything behind it gives way
+d = 3.6; t = T(d); L = []
+for side in (0, 1):
+    q = np.maximum(0, t - .10); on = (t >= .10) * 1.
+    x = shaped(d, lambda s, f: (s < .1) * (s / .1) ** 2 * band(f, 5200, .8) * 1.6 + (s >= .1) * (band(f, 7600 * 2 ** (-5.2 * (s - .1)), .5) * np.exp(-(s - .1) * 9) * 3.4 + band(f, 380, 1.2) * np.exp(-(s - .16) ** 2 / .02) * 1.8 + band(f, 150, 1) * np.exp(-(s - .1) * 1.7) * 1.5), 256)
+    x += on * (1.1 * drive(sweep(ecurve(q, (0, 300), (.14, 58), (3.5, 24))) * np.exp(-q * 2.1), 5) + .22 * sum(np.sin(2 * np.pi * f * (1 + .002 * side) * t) * np.exp(-q * k) for f, k in [(2093, 3), (3140, 4), (4710, 5.5), (6270, 8)])) + crackle(d, lambda s: (s > .12) * 190 * np.exp(-s * 2.6), 700, 6000, .03) * .7
+    L.append(room(x, 2.8, .42, 5200, .016 + .013 * side)[:int(4.6 * SR)])
+save('world_cut', np.stack(L), peak=.95)

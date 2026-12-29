@@ -212,7 +212,7 @@ export class Shade {
 // ---- sound: files made by make_sfx.py, placed where they happen --------------------------------------
 const ONE = ['blue_form', 'blue_grab', 'blue_throw', 'blue_end', 'red_charge', 'red_burst', 'red_fizzle', 'clash', 'dummy_hit', 'dummy_land',
   'punch_wind', 'dummy_grab', 'palm_hit', 'palm_launch', 'max_ready', 'max_push', 'max_sweep', 'max_end', 'maxred_charge', 'maxred_burst',
-  'ce_on', 'ce_off', 'purple_charge', 'flick', 'purple_shot', 'purple_nuke', 'ko', 'black_flash', 'saw_cut', 'heal_bone', 'heal_flesh', 'heal_cloth', 'void_cast', 'void_break', 'slash', 'cleave', 'flesh_cut', 'rip', 'fire_lit', 'fire_smash', 'fire_shot', 'fire_boom', 'slash2', 'slash3', 'thump', 'heal_fast', 'shrine_cast', 'shrine_rise', 'heart_rip'], LOOPS = ['shrine_loop', 'heart_beat', 'fire_loop', 'blue_gather', 'blue_pull', 'max_blue', 'ce_loop', 'purple_loop', 'saw_loop', 'void_loop'];
+  'ce_on', 'ce_off', 'purple_charge', 'flick', 'purple_shot', 'purple_nuke', 'ko', 'black_flash', 'saw_cut', 'heal_bone', 'heal_flesh', 'heal_cloth', 'void_cast', 'void_break', 'slash', 'cleave', 'flesh_cut', 'rip', 'fire_lit', 'fire_smash', 'fire_shot', 'fire_boom', 'slash2', 'slash3', 'thump', 'heal_fast', 'shrine_cast', 'shrine_rise', 'heart_rip', 'world_cut'], LOOPS = ['shrine_loop', 'heart_beat', 'fire_loop', 'blue_gather', 'blue_pull', 'max_blue', 'ce_loop', 'purple_loop', 'saw_loop', 'void_loop'];
 export class Sound {
   constructor() {
     this.buf = {}; this.loops = {}; this.last = {}; this.log = [];

@@ -6,6 +6,7 @@ export const ST = {
   aimWait: .22, rate: 15, speed: 46, barrage: 13,   // dismantle: seconds of pointing before it starts, slashes a second, metres a second, damage each
   flick: 7.5, cleave: 230, cleaveSpeed: 30,         // how fast the fingers must turn (radians a second)
   cross: 210,                                       // each half of the X
+  world: 900, swing: 2.3, sweep: .34,               // World Cutting Slash: damage, hand speed, and how far the flat hand must travel
   rip: .24,                                         // metres to pull before the head comes off
   touch: .17, apart: .25, clap: .19, pull: .36,     // flame arrow: grab, hands apart, hands together, draw length
   arrow: 950, arrowSpeed: 36, fireLife: 16,
@@ -60,9 +61,9 @@ export class Sukuna {
   constructor(scene, P) { Object.assign(this, { scene, P }); this.sl = new Slashes(scene); this.bow = new FireBow(scene); this.flights = []; this.arrows = []; this.head = null; this.fin = [0, 1].map(() => ({ last: null, w: 0, turn: new V3(), aim: 0, cool: 0, shot: 0, trail: [] })); this.x = { ready: true, t: 0 }; this.fire = null; this.lit = 0; this.dir = new V3(); }
   clear() { this.fire = null; if (this.head) this.drop(); this.bow.set(_v, UP, 0, 1); for (const f of this.fin) { f.aim = 0; f.last = null; } }
   // Which limb a flat cut through p, spread along ax and moving along dir, goes through.
-  through(D, p, ax, dir, half) {
+  through(D, p, ax, dir, half, most = 2) {
     const N = new V3().crossVectors(ax, dir).normalize(), hits = [], near = []; for (const l of D.limbs()) { const a = _v.copy(l.a).sub(p).dot(N), b = _w.copy(l.b).sub(p).dot(N), t = a * b < 0 ? a / (a - b) : Math.abs(a) < Math.abs(b) ? .12 : .88, x = l.a.clone().lerp(l.b, t), side = Math.abs(x.clone().sub(p).dot(ax)), off = Math.abs(x.sub(p).dot(N)); if (side > half + .12) continue; if (a * b < 0) hits.push({ l, t, s: side * .3 + l.w }); else if (off < .34 && l.key !== 'neck') near.push({ l, t, s: off + side * .3 + l.w }); }
-    const by = (q) => q.sort((a, b) => a.s - b.s); return hits.length ? by(hits).slice(0, 2) : by(near).slice(0, 1);
+    const by = (q) => q.sort((a, b) => a.s - b.s); return hits.length ? by(hits).slice(0, most) : by(near).slice(0, 1);
   }
   // hand poses for this character, and what they take hold of
   pose(dt, hands, head) {
@@ -80,7 +81,7 @@ export class Sukuna {
   update(dt, hands, head, mine) {
     this.sl.update(dt); this.fly(dt); this.burn(dt); if (!mine) { this.P.fx.sound.loop('fire_loop', this.arrows.length ? .7 : 0, this.arrows[0]?.p || this.P.headP); this.bow.set(_v, UP, this.arrows.length ? 1 : 0, 1); if (!this.arrows.length) this.bow.g.visible = false; return; }
     const P = this.P; this.pull(dt, hands); this.flame(dt, hands); const free = !this.fire && !P.hold && !this.head && !P.shrine?.joined && !P.shrine?.casting && !P.heart?.busy;
-    hands.forEach((h, i) => this.fingers(dt, h, i, free, hands)); this.crossed(dt, hands, free);
+    hands.forEach((h, i) => this.fingers(dt, h, i, free, hands)); this.crossed(dt, hands, free); hands.forEach((h, i) => this.swing(dt, h, i, free, hands));
   }
 
   // ---- two fingers: point them for the barrage, flick them for a cleave ------------------------------------------
@@ -113,19 +114,39 @@ export class Sukuna {
     this.wave(p, dir, r.clone().add(u).normalize(), 1.5, ST.cross, 2); this.wave(p.clone().addScaledVector(dir, .05), dir, r.clone().sub(u).normalize(), 1.5, ST.cross, 2); const { shocks, sound, parts } = P.fx; sound.play('cleave', { p, vol: 1.6, rate: .82 }); P.later(.07, () => sound.play('cleave', { p, vol: 1.3, rate: 1.05 })); shocks.add('flash', p, RED, .3, 2, .25); shocks.add('ring', p, RED, .2, 1.3, .25, dir); parts.outflow(p, .1, RED, 50, 7, .01, .4); P.both(1, 260); P.say('x-slash');
   }
 
+  // ---- one flat hand, swung: the World Cutting Slash ----------------------------------------------------------------
+  swing(dt, h, i, free, hands) {
+    const P = this.P, F = this.fin[i], K = P.kin[i]; F.wcool = (F.wcool || 0) - dt; const flat = h.raw === 'point' && !h.gone && free && hands[1 - i].raw !== 'point'; F.flat = flat ? (F.flat || 0) + dt : 0;
+    if (K.sp < 1) F.set = true; if (!flat || F.flat < .12 || F.wcool > 0 || !F.set || K.sp < ST.swing) return;
+    const T = K.trail.filter((q) => P.clock - q.t < F.flat), a = T[0]; if (!a) return; const go = T.at(-1).p.clone().sub(a.p), far = go.length(); if (far < ST.sweep) return; let path = 0; for (let n = 1; n < T.length; n++) path += T[n].p.distanceTo(T[n - 1].p); if (far / path < .8) return;
+    go.divideScalar(far).applyQuaternion(P.rq); const dir = P.fwd.clone(), along = go.dot(dir); if (Math.abs(along) > .75) return; // a push or a pull is not a swing
+    F.set = false; if (!P.ce) { P.needCE(); return; } this.fin.forEach((q) => { q.wcool = 1; }); this.world(i, go, dir);
+  }
+  world(i, ax, dir) {
+    const P = this.P, { shocks, sound, parts, shade, scars, arcs } = P.fx, D = P.dummy, p = P.headP.clone().setY(P.headP.y - .28), to = D.center.clone().setY(D.center.y + .2).sub(p).normalize(); if (!D.dead && !D.gone && to.dot(dir) > .8) dir.lerp(to, .75).normalize(); ax.addScaledVector(dir, -ax.dot(dir)).normalize(); P.say('world-slash');
+    sound.play('world_cut', { vol: 1.9 }); P.both(1, 500); shade.hit(p); P.fx.freeze = Math.max(P.fx.freeze, .14); p.addScaledVector(dir, .7);
+    const s = this.sl.add(p, ax, 10, .55, 1.2, { v: dir.clone().multiplyScalar(ST.speed), bulge: 0, bend: 0, tone: 1 }); this.flights.push({ s, d: dir.clone(), ax: ax.clone(), half: 10, dmg: ST.world, hit: [], kind: 3, t: 0 });
+    // the line it leaves: across the field, then across the sky, hanging open for a moment
+    const cut = (q, L, W, life, delay, tone) => this.sl.add(p.clone().addScaledVector(dir, q), ax, L, W, life, { delay, tone, bulge: 0, bend: 0 }); cut(58, 95, 2.6, 1.9, .16, 0); cut(57, 95, 1.1, .5, .14, 1); cut(13, 17, .5, 1.5, .1, 0); cut(12.8, 17, .26, .4, .08, 1); cut(2.5, 4, .07, .5, 0, 1);
+    const N = new V3().crossVectors(ax, dir).normalize(); for (let k = 0; k < 34; k++) { const q = p.clone().addScaledVector(dir, rand(3, 15)).addScaledVector(ax, rand(-9, 9)); if (q.y < .1) continue; this.sl.add(q, ax.clone().addScaledVector(randDir(), .35), rand(.3, 1.3), rand(.02, .07), rand(.25, .8), { delay: rand(.05, .5), tone: Math.random() < .4 ? 1 : 0 }); if (k % 2) parts.add({ p: q, v: N.clone().multiplyScalar(rand(-2.5, 2.5)).add(randDir().multiplyScalar(.6)), c: k % 4 > 1 ? RED : WHITE, s: rand(.012, .03), life: rand(.5, 1.3), drag: 1.5, st: .05 }); }
+    for (let k = 0; k < 7; k++) { const q = p.clone().addScaledVector(dir, rand(3, 13)).addScaledVector(ax, rand(-6, 6)); arcs.black(q, ax.clone().addScaledVector(randDir(), .5).normalize(), rand(.6, 1.6), .02, rand(.25, .45)); }
+    if (Math.abs(ax.y) > .2) { const f = _v.set(dir.x, 0, dir.z).normalize().clone(), off = -p.y / ax.y; for (const [q, L] of [[5, 5], [12, 5]]) { const c = p.clone().addScaledVector(f, q).addScaledVector(ax, off); scars.slash(c, f, L, RED); P.later(q / ST.speed, () => { parts.chips(c, 2.4, 60, 5, 5); parts.smoke(c.clone().setY(.2), .6, 9, DUST, 3, .8); parts.rocks(c, 1.6, 10, 5); }); } }
+    const o = p.clone().addScaledVector(dir, 2.2); shocks.add('flash', o, WHITE, .3, 2.2, .22); shocks.add('ring', o, RED, .2, 1.8, .3, dir); addEnergy(p, RED, 3, 8, 0); P.boomRing(p.clone().setY(3.4), RED, .9, 24);
+  }
+
   // Everything that has been sent flying.
   fly(dt) {
     const P = this.P, { parts, shocks, sound } = P.fx; this.flights = this.flights.filter((f) => {
       f.t += dt; const p = f.s.p, big = f.kind > 0, L = HALF + 4; if (f.t > .75 || Math.abs(p.x) > L || Math.abs(p.z) > L) { f.s.off = true; return false; }
       if (p.y - Math.abs(f.ax.y) * f.half < .15 && Math.abs(p.x) < HALF && Math.abs(p.z) < HALF) { if (big ? P.beat : Math.random() < .5) { parts.chips(p, big ? .4 : .15, big ? 5 : 2, 2.6, 1.2); if (big && Math.random() < .5) parts.smoke(_v.set(p.x, .15, p.z), .15, 1, DUST, 1, .3); } if (p.y < .02 && !big) { f.s.off = true; return false; } }
-      if (big && P.beat) { addEnergy(p, RED, .6, 2, -1); this.sl.add(p.clone().addScaledVector(f.d, -.25), f.ax, f.half * rand(.7, .95), f.half * .06, .16, { tone: .5, bulge: 0, bend: 0 }); parts.sparks(_v.copy(p).addScaledVector(f.ax, rand(-1, 1) * f.half * .8), 1, 1, 4, .007, .3); if (!f.scar || f.t - f.scar > .055) { const low = p.y - Math.abs(f.ax.y) * f.half; if (low < .5) { f.scar = f.t; P.fx.scars.slash(p, f.d, f.half * .55, RED); } } }
+      if (big && f.kind < 3 && P.beat) { addEnergy(p, RED, .6, 2, -1); this.sl.add(p.clone().addScaledVector(f.d, -.25), f.ax, f.half * rand(.7, .95), f.half * .06, .16, { tone: .5, bulge: 0, bend: 0 }); parts.sparks(_v.copy(p).addScaledVector(f.ax, rand(-1, 1) * f.half * .8), 1, 1, 4, .007, .3); if (!f.scar || f.t - f.scar > .055) { const low = p.y - Math.abs(f.ax.y) * f.half; if (low < .5) { f.scar = f.t; P.fx.scars.slash(p, f.d, f.half * .55, RED); } } }
       let stop = false; P.each((D) => { if (stop || D.gone || f.hit?.includes(D)) return;
         if (!big) { if (D.near(p).d > .2 && D.near(_v.copy(p).addScaledVector(f.d, -ST.speed * dt * .5)).d > .2) return; stop = true; this.marks(p, f.d, 1 + (Math.random() < .5)); if (D.dead) return; D.dot = (D.dot || 0) + ST.barrage; if (P.clock - (D.dotAt || 0) > .26) { D.dotAt = P.clock; P.hit(D.dot); D.dot = 0; } D.cut(p.clone(), f.ax, f.d, P.fx); D.flash(RED, .22); D.shove(p, f.d, .7); sound.play('flesh_cut', { p, vol: .35, rate: rand(1.3, 1.8), gap: .09 }); if (P.log.at(-1)?.e !== 'dismantle-hit') P.say('dismantle-hit'); return; }
         const c = _w.copy(D.center).sub(p), fwd = c.dot(f.d); if (fwd > .12 || fwd < -1.2) return; c.addScaledVector(f.d, -fwd); const N = new V3().crossVectors(f.ax, f.d).normalize(); if (Math.abs(c.dot(N)) > .95 || Math.abs(c.dot(f.ax)) > f.half + .35) return; f.hit.push(D); this.slice(D, f, p); });
       if (stop) { f.s.off = true; return false; } return true; });
   }
   slice(D, f, p) {
-    const P = this.P, { shocks, sound, parts } = P.fx, at = D.center.clone().setY(D.center.y + .2), was = D.dead; let off = 0; for (const { l, t } of this.through(D, p, f.ax, f.d, f.half)) if (D.lop(l.key, t, P.gore, f.d)) { off++; P.say('lopped-' + l.key.slice(0, 2)); if (l.key === 'neck') P.later(.01, () => P.each((q) => { if (q === D) P.hit(9999, '#ff4a3c'); })); }
+    const P = this.P, { shocks, sound, parts } = P.fx, at = D.center.clone().setY(D.center.y + .2), was = D.dead; let off = 0; for (const { l, t } of this.through(D, p, f.ax, f.d, f.half, f.kind === 3 ? 6 : 2)) if (D.lop(l.key, t, P.gore, f.d)) { off++; P.say('lopped-' + l.key.slice(0, 2)); if (l.key === 'neck') P.later(.01, () => P.each((q) => { if (q === D) P.hit(9999, '#ff4a3c'); })); }
     for (let k = 0; k < 4; k++) D.cut(at.clone().addScaledVector(f.ax, rand(-.3, .3)), f.ax, f.d, P.fx, true); if (!was) P.hit(f.dmg, '#ff6a5c'); D.launch(f.d.clone().setY(.16).normalize(), off ? 4.5 : 7); D.flash(RED, .7); sound.play('flesh_cut', { p: at, vol: 1.2 }); sound.play('thump', { p: at, vol: 1.1 }); P.fx.freeze = Math.max(P.fx.freeze, off ? .10 : .06); if (D !== P.foes[0]) P.gore.mist(at, 2.4); P.both(.7, 120); P.say('sliced'); this.marks(at, f.d, 7, f.ax);
     shocks.add('flash', at, RED, .2, 1.6, .22); parts.sparks(at, 12, 2, 6, .008, .35);
   }
