@@ -154,3 +154,45 @@ for side in (0, 1):
     y = drive(y, 2.2) + drive(sweep(ecurve(t, (0, 800), (.12, 230), (.9, 90), (d, 50))) * two(t, 2), 4) * .6 + drive(sweep(ecurve(t, (0, 230), (.1, 70), (d, 24))) * np.exp(-t * 1.4), 4) * .5 + crackle(d, lambda q: 150 * np.exp(-((q - .6) / .6) ** 2) + 14, 250, 3200, .035) * .6
     L.append(room(y, 3.8, .55, 2000, .022 + .013 * side)[:int(6 * SR)])
 save('maxred_burst', np.stack(L) * np.exp(-np.maximum(0, T(6) - 3.4) * 1.5), peak=.92)
+
+# ---------------- Cursed Energy ----------------
+d = 1.7; t = T(d); save('ce_on', room(drive(sweep(ecurve(t, (0, 70), (.16, 260), (.3, 105), (d, 58))) * np.exp(-t * 2.4), 4) * .9 + shaped(d, lambda s, f: band(f, 380 * 2 ** (2.8 * np.exp(-((s - .16) / .2) ** 2)), .8) * np.exp(-s * 2.6)) * 2.6 + crackle(d, lambda q: 130 * np.exp(-q * 4)) * .5, 1.6, .35))
+d = .9; t = T(d); save('ce_off', room(shaped(d, lambda s, f: band(f, 1500 * 2 ** (-3 * s / d), .7) * (1 - s / d) ** 1.5) * 2 + sweep(ecurve(t, (0, 210), (d, 60))) * (1 - t / d) ** 2 * .6, .9, .3))
+d = 4.5; t = T(d); flick = lp(rng.standard_normal(len(t)), 9); flick = .6 + .35 * flick / np.max(np.abs(flick))     # a cold fire
+save('ce_loop', loop(shaped(d, lambda s, f: band(f, 300, .9) + .35 * band(f, 1500, .7)) * flick * 1.8 + .22 * np.sin(2 * np.pi * 110 * t) * flick + .16 * np.sin(2 * np.pi * 165.5 * t) * flick + crackle(d, lambda q: 5 + 0 * q) * .25), True, .7)
+
+# ---------------- Hollow Purple ----------------
+# 4.8 s, matched to the hands: Red lights (0), Blue answers (1.1), they grind together (2.2), one note at the end
+d = 4.8; t = T(d); r_ = np.clip(t / .9, 0, 1); b_ = np.clip((t - 1.1) / .9, 0, 1); m_ = np.clip((t - 2.2) / 2.3, 0, 1)
+fr = 392 * 2 ** (-.5 * m_ / 1) ; fb = 98 * 2 ** (1.5 * m_)                         # Red falls and Blue climbs until they are the same pitch
+beat = np.cumsum(3 + 16 * m_ ** 1.5) / SR % 1; pulse = 1 - m_ * .65 * beat
+x = drive(.5 * saw(fr) + .4 * sweep(fr * 2.01), 1.8) * r_ * .32 * (1 - .3 * m_) + drive(.6 * sweep(fb) + .4 * sweep(fb * 1.5 + 2) + .3 * saw(fb * .5), 1.6) * b_ * .5
+x = lp(x, 5200) * pulse + shaped(d, lambda s, f: .5 * min(1, s) * band(f, 2300, .5) + (s > 1.1) * .8 * band(f, 420, .7) + np.clip((s - 2.2) / 2.3, 0, 1) ** 1.4 * 1.6 * band(f, 350 * 2 ** (3 * np.clip((s - 2.2) / 2.3, 0, 1)), .9)) * 1.3 * pulse
+for at, f0 in ((0.02, 620), (1.12, 210)):                                            # each one ignites
+    n = int(at * SR); q = T(.7); x[n:n + len(q)] += (drive(sweep(ecurve(q, (0, f0 * 1.6), (.08, f0 * .6), (.7, f0 * .35))) * np.exp(-q * 7), 3) * .8 + shaped(.7, lambda s, f: band(f, f0 * 4, 1.1) * np.exp(-s * 13)) * 2)
+x += crackle(d, lambda q: 4 + 190 * np.clip((q - 2.2) / 2.3, 0, 1) ** 2) * (.3 + .6 * m_)
+x *= .45 + .55 * m_; q = T(1.9); n = int(4.3 * SR); y = np.zeros(int(6.2 * SR)); y[:len(x)] = x * curve(t, (0, 1), (4.62, 1), (4.75, .05), (d, 0))
+ring = sum(a * np.sin(2 * np.pi * f * T(1.4)) * np.exp(-T(1.4) * k) for f, a, k in [(277, .7, 2), (415, .6, 2.4), (554, .5, 3), (1108, .3, 4.5), (1661, .2, 6)]) + drive(sweep(ecurve(T(1.4), (0, 300), (.12, 92), (1.4, 50))) * np.exp(-T(1.4) * 3), 4)
+n = int(4.8 * SR); y[n:n + len(ring)] += ring[:len(y) - n] * 1.0; save('purple_charge', room(y, 1.4, .25, 4000))
+# held: two notes locked together with everything around them trembling
+d = 4.5; t = T(d); x = drive(.5 * saw(69.25 + 0 * t) + .5 * saw(69.75 + 0 * t) + .5 * np.sin(2 * np.pi * 138.5 * t) + .4 * np.sin(2 * np.pi * 208 * t + 2 * np.sin(2 * np.pi * 6 * t)), 2.2) * (.75 + .25 * np.sin(2 * np.pi * 8 * t))
+save('purple_loop', loop(lp(x, 2600) * .6 + shaped(d, lambda s, f: band(f, 560 * 2 ** (.6 * np.sin(2 * np.pi * 2 * s)), .5) + .5 * band(f, 3100 * 2 ** (.4 * np.sin(2 * np.pi * 3 * s)), .3)) * 1.5 + crackle(d, lambda q: 26 + 0 * q) * .35), True, .85)
+d = .22; t = T(d); save('flick', room(fit(shaped(.02, lambda s, f: (f > 1200) * 1., 256) * 3, len(t)) + np.sin(2 * np.pi * 2100 * t) * np.exp(-t * 90) + sweep(ecurve(t, (0, 700), (d, 180))) * np.exp(-t * 40), 1.0, .4, 6000))
+# fired: a tearing beam that swallows everything behind it
+d = 1.8; t = T(d); L = []
+for side in (0, 1):
+    e = curve(t, (0, 0), (.03, 1), (.5, .8), (d, 0)) ** 1.2; y = shaped(d, lambda s, f: band(f, 1700 * 2 ** (-2.4 * s / d), .9) * 1.3 + band(f, 260, .9) + .4 * band(f, 5000, .5) * np.exp(-s * 4)) * 2.6 + saw(ecurve(t, (0, 480), (.25, 140), (d, 55)) * (1 + .007 * side)) * .5
+    L.append(room(drive(y, 2) * e + drive(sweep(ecurve(t, (0, 500), (.12, 125), (d, 45))) * np.exp(-t * 2.4), 4) * .8, 2, .4, 3500)[:int(3.4 * SR)])
+save('purple_shot', np.stack(L), peak=.9)
+# nuke: 0.5 s collapsing into silence, a white crack, then waves that keep rolling in
+a = .44; suck = shaped(a, lambda s, f: (band(f, 160 * 2 ** (5 * s / a), .8) + .6 * band(f, 5000 * 2 ** (-3 * s / a), .5)) * (s / a) ** 1.4) * 2.8; gap = np.zeros(int(.5 * SR) - len(suck)); d = 6; t = T(d); L = []
+waves = lambda s: np.exp(-s * 2.2) + .7 * (s > .35) * np.exp(-np.maximum(0, s - .35) * 1.8) + .45 * (s > .95) * np.exp(-np.maximum(0, s - .95) * 1.3)
+wv = np.exp(-t * 2.2) + .7 * (t > .35) * np.exp(-np.maximum(0, t - .35) * 1.8) + .45 * (t > .95) * np.exp(-np.maximum(0, t - .95) * 1.3); wv = lp(wv, 40)
+for side in (0, 1):
+    y = shaped(d, lambda s, f: band(f, 2400 * np.exp(-s * 1.7) + 120, 1.9) * waves(s)) * 4.8 * (1 + .6 * lp(rng.standard_normal(len(t)), 26) * 14) + fit(shaped(.09, lambda s, f: (f > 200) * np.exp(-s * 45.), 256) * 5, len(t))
+    y = drive(y + drive(saw(ecurve(t, (0, 1700), (.5, 120), (d, 42))) * np.exp(-t * 4), 3) * .5, 2.3) + drive(sweep(ecurve(t, (0, 900), (.15, 240), (1.2, 95), (d, 48))) * wv, 4) * .6 + drive(sweep(ecurve(t, (0, 200), (.12, 64), (d, 22))) * np.exp(-t * .9), 4) * .5
+    y += .22 * sum(np.sin(2 * np.pi * f * (1 + .002 * side) * t + 1.2 * np.sin(2 * np.pi * 4 * t)) * np.exp(-t * .9) for f in (138.6, 207.7, 277.2, 415.3)) + crackle(d, lambda q: 170 * np.exp(-((q - .9) / .9) ** 2) + 10, 250, 3500, .035) * .6
+    L.append(room(np.concatenate([suck, gap, y]), 4.5, .6, 1900, .022 + .015 * side)[:int(8.5 * SR)])
+save('purple_nuke', np.stack(L) * np.exp(-np.maximum(0, T(8.5) - 5) * 1.3), peak=.94)
+# knockout
+d = 1.1; t = T(d); save('ko', room(drive(sweep(ecurve(t, (0, 600), (.08, 150), (d, 62))) * np.exp(-t * 5), 4) + shaped(d, lambda s, f: band(f, 2000 * np.exp(-s * 4), 1.3) * np.exp(-s * 9)) * 3 + .4 * np.sin(2 * np.pi * 880 * t) * np.exp(-t * 12), 1.5, .4))

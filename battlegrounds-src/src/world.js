@@ -87,15 +87,17 @@ export function buildWorld(scene) {
 }
 
 export function buildSign(scene) {
-  const W = 1024, H = 1240, c = document.createElement('canvas'); c.width = W; c.height = H; const g = c.getContext('2d');
+  const W = 1024, H = 1400, c = document.createElement('canvas'); c.width = W; c.height = H; const g = c.getContext('2d');
   g.fillStyle = '#17202b'; g.fillRect(0, 0, W, H); g.strokeStyle = '#d8b46a'; g.lineWidth = 10; g.strokeRect(14, 14, W - 28, H - 28);
-  let y = 40; const head = (s, col) => { y += 60; g.fillStyle = col; g.font = 'bold 46px sans-serif'; g.fillText(s, 56, y); }, line = (s) => { y += 44; g.fillStyle = '#eef3f7'; g.font = '34px sans-serif'; g.fillText(s, 56, y); };
-  head('Hands', '#d8b46a'); line('Grip: point.  Trigger: two fingers.  Both: fist.  None: palm.'); line('Left stick: move.  Right stick: turn.'); y += 14;
-  head('Lapis Blue: pulls', '#58b4ff'); line('Circle both hands. Grab it with grip, throw, let go.'); y += 14;
-  head('Maximum Output Blue', '#58b4ff'); line('Keep circling until it rings. Push it out with both palms.'); line('Circle 5 more seconds, then swipe a hand to send it.'); y += 14;
-  head('Reversal Red: repels', '#ff6a5c'); line('Hold two fingers up until it bursts.'); y += 14;
-  head('Maximum Output Red', '#ff6a5c'); line('Right after Red, hold your open palm out in front.'); y += 14;
-  head('Close up', '#d8b46a'); line('Punch: make a fist and throw it forward.'); line('Palm combo: grab the dummy with grip, then hit it'); line('3 times with your other open palm.');
+  let y = 22; const head = (s, col) => { y += 60; g.fillStyle = col; g.font = 'bold 46px sans-serif'; g.fillText(s, 56, y); }, line = (s) => { y += 44; g.fillStyle = '#eef3f7'; g.font = '34px sans-serif'; g.fillText(s, 56, y); };
+  head('Hands', '#d8b46a'); line('Grip: point.  Trigger: two fingers.  Both: fist.  None: palm.');
+  head('Cursed Energy', '#9fd0ff'); line('Press X and A together. Techniques need it.');
+  head('Lapis Blue', '#58b4ff'); line('Circle both hands. Grab it with grip, throw, let go.');
+  head('Maximum Blue', '#58b4ff'); line('Keep circling until it rings, push it out with both palms,'); line('circle 5 more seconds, then swipe a hand to send it.');
+  head('Reversal Red', '#ff6a5c'); line('Hold two fingers up until it bursts.');
+  head('Maximum Red', '#ff6a5c'); line('Right after Red, hold your open palm out in front.');
+  head('Hollow Purple', '#c58bff'); line('Hold both triggers with your hands pressed together.'); line('When it forms, let go, aim, and pull a trigger to flick it.'); line('Or finish the dummy with Maximum Blue, then hit the'); line('floating Blue with Maximum Red.');
+  head('Close up', '#d8b46a'); line('Punch with a fist. Or hold the dummy with grip and'); line('hit it 3 times with your other palm.');
   const tx = new THREE.CanvasTexture(c); tx.colorSpace = THREE.SRGBColorSpace; tx.anisotropy = 8;
   const s = new THREE.Group(), w = 1.6, h = w * H / W, m = new THREE.Mesh(new THREE.PlaneGeometry(w, h), new THREE.MeshBasicMaterial({ map: tx }));
   const wood = new THREE.MeshBasicMaterial({ color: 0x5a3d25 }), back = new THREE.Mesh(new THREE.BoxGeometry(w + .06, h + .06, .04), wood); back.position.z = -.025;

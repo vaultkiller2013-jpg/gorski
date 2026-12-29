@@ -3,10 +3,13 @@
 A VR anime powers game in the browser. **Play:** https://vaultkiller2013-jpg.github.io/gorski/
 
 - Hold grip to point, trigger for two fingers, both for a fist, neither for an open palm. Left stick moves, right stick turns.
+- **Cursed Energy**: press X and A together to turn it on or off. Every technique, and the wind on punches, needs it.
 - **Lapis Blue** pulls: circle both hands close together (not in fists), grab the orb with grip, then throw and let go.
 - **Maximum Output Blue**: keep circling until it rings, push it out with both palms, circle 5 more seconds, then swipe a hand to send it that way.
 - **Reversal Red** repels: hold two fingers up until it bursts. It also blasts Blue away.
 - **Maximum Output Red**: right after Red, hold that hand's open palm out in front. Twice the power.
+- **Hollow Purple**: press your hands together with both triggers held until Red and Blue merge. Let go, aim, then pull a trigger to flick it.
+- **Purple nuke**: finish the dummy with Maximum Blue so the orb stays in the air, then hit it with Maximum Red.
 - **Punch**: throw a fist forward to send wind flying.
 - **Palm combo**: hold the dummy with grip and hit it 3 times with your other open palm.
 

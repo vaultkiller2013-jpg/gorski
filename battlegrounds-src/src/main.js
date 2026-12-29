@@ -5,6 +5,7 @@ import { Avatar } from './avatar.js';
 import { Dummy } from './dummy.js';
 import { Particles, Arcs, Shocks, Sound, RED } from './vfx.js';
 import { Powers, TUNE } from './powers.js';
+import { Hud } from './hud.js';
 
 const $ = (id) => document.getElementById(id);
 const renderer = new THREE.WebGLRenderer({ antialias: true, stencil: true, powerPreference: 'high-performance' });
@@ -15,7 +16,7 @@ const scene = new THREE.Scene(), camera = new THREE.PerspectiveCamera(55, innerW
 const rig = new THREE.Group(); scene.add(rig); rig.position.set(0, 0, 4.2);
 addEventListener('resize', () => { if (renderer.xr.isPresenting) return; camera.aspect = innerWidth / innerHeight; camera.updateProjectionMatrix(); renderer.setSize(innerWidth, innerHeight); });
 
-const land = buildWorld(scene); buildSign(scene);
+const land = buildWorld(scene); land.blobs[2].set(0, 0, 1, 0); buildSign(scene);
 const fx = { parts: new Particles(scene), arcs: new Arcs(scene), shocks: new Shocks(scene), sound: new Sound() };
 const dummy = new Dummy(scene, new V3(0, 0, -.8));
 dummy.onLand = (p, v) => { if (v > 4) { fx.parts.smoke(p, .1, 2, new THREE.Color(.6, .53, .4), 1.2, .3); fx.parts.chips(p, .3, 4, 2, 1.2); fx.sound.play('dummy_land', { p, vol: clamp(v / 12, .2, .9), rate: .85 + Math.random() * .35, gap: .09 }); } };
@@ -23,6 +24,7 @@ dummy.onLand = (p, v) => { if (v > 4) { fx.parts.smoke(p, .1, 2, new THREE.Color
 let wallT = 0;
 dummy.onWall = (p, ax, v) => { if (world.uTime.value - wallT < .25) return; wallT = world.uTime.value; const n = new V3(ax === 'x' ? 1 : 0, 0, ax === 'z' ? 1 : 0), c = new THREE.Color(.6, .85, 1); // the barrier ripples
   fx.shocks.add('ring', p, c, .2, 1 + v * .13, .6, n); fx.shocks.add('ring', p, c, .1, .6 + v * .07, .4, n); fx.sound.play('dummy_hit', { p, vol: clamp(v / 18, .4, 1.3), rate: .75 }); };
+dummy.onGone = () => { fx.parts.smoke(dummy.center, .3, 14, new THREE.Color(.8, .84, .9), 2.5, .6); fx.parts.outflow(dummy.center, .3, new THREE.Color(.4, .7, 1), 50, 2.5, .01, 1); };
 dummy.onReturn = () => { // too far to practise on: back in front of the player
   const poof = (q) => { fx.parts.smoke(q, .3, 10, new THREE.Color(.85, .87, .9), 2.2, .55); fx.shocks.add('disc', q, new THREE.Color(.7, .85, 1), .2, 1.8, .4); }; poof(dummy.center);
   const f = powers.flat, h = pose.head.p, L = HALF - 2, x = clamp(h.x + f.x * 4.8, -L, L), z = clamp(h.z + f.z * 4.8, -L, L); dummy.place(x, z, Math.atan2(h.x - x, h.z - z)); poof(new V3(x, .9, z)); fx.sound.play('dummy_grab', { p: new V3(x, 1, z), rate: .7 }); };
@@ -34,7 +36,7 @@ for (let i = 0; i < 2; i++) {
   g.addEventListener('connected', (e) => { const h = e.data.handedness === 'left' ? 0 : 1; if (e.data.gripSpace) { src[h] = e.data; grips[h] = g; } });
   g.addEventListener('disconnected', () => { const h = grips.indexOf(g); if (h >= 0) { src[h] = null; grips[h] = null; } });
 }
-const mk = () => ({ p: new V3(), q: new Q4(), local: new V3(), grip: 0, trigger: 0, pose: 'open', charge: 0 });
+const mk = () => ({ p: new V3(), q: new Q4(), local: new V3(), grip: 0, trigger: 0, face: 0, pose: 'open', charge: 0 });
 const pose = { head: { p: new V3(), q: new Q4() }, hands: [mk(), mk()] };
 let turned = false, fitT = -1, fitMax = 0;
 
@@ -45,8 +47,8 @@ function readXR(dt) {
     const s = src[i], g = grips[i];
     if (s && g && g.visible) {
       g.matrixWorld.decompose(h.p, h.q, _s); h.q.multiply(WRIST); h.local.copy(rig.worldToLocal(_v.copy(h.p)));
-      const b = s.gamepad ? s.gamepad.buttons : []; h.trigger = b[0] ? b[0].value : 0; h.grip = b[1] ? b[1].value : 0;
-    } else { h.trigger = h.grip = 0; restHand(h, i, dt); }
+      const b = s.gamepad ? s.gamepad.buttons : []; h.trigger = b[0] ? b[0].value : 0; h.grip = b[1] ? b[1].value : 0; h.face = b[4] ? b[4].value : 0; // X or A
+    } else { h.trigger = h.grip = h.face = 0; restHand(h, i, dt); }
   });
   // Left stick moves where you look, right stick snap-turns around your head.
   const ax = (i) => { const a = src[i]?.gamepad?.axes; return a ? (a.length > 3 ? [a[2], a[3]] : [a[0] || 0, a[1] || 0]) : [0, 0]; };
@@ -70,11 +72,11 @@ const _v = new V3(), _w = new V3(), _x = new V3(), _s = new V3(), _q = new Q4(),
 const sim = { act: null, t: 0, keep: 'open', yaw: 0, orbit: { a: .62, e: .16, d: 4.1 }, keys: {}, look: new V3(0, 1.3, 2.6) };
 const aimQ = (f, t) => { // grip orientation from finger and thumb directions: fingers = -Y, thumb = -Z
   const y = f.clone().normalize().negate(), z = t.clone().addScaledVector(y, -t.dot(y)).normalize().negate(), x = new V3().crossVectors(y, z); return new Q4().setFromRotationMatrix(new THREE.Matrix4().makeBasis(x, y, z)); };
-const SIDE = { palmOut: (s) => [[s * .15, 1.40, -.64], [0, 1, -.15], [s * -1, 0, 0]], pushIn: (s) => [[s * .14, 1.28, -.26], [0, 1, -.2], [s * -1, 0, 0]], palmBack: (s) => [[s * .24, 1.30, -.10], [0, 1, -.15], [s * -1, 0, 0]], gripAt: (s) => [[s * .16, 1.44, -.46], [0, .3, -1], [s * -.6, .8, 0]], guard: (s) => [[s * .17, 1.36, -.20], [0, .1, -1], [s * -.3, 1, 0]], jab: (s) => [[s * .05, 1.42, -.70], [0, 0, -1], [s * -.9, .4, 0]], swipeA: (s) => [[s * -.24, 1.45, -.46], [0, .5, -1], [s * -1, .1, 0]], swipeB: (s) => [[s * .62, 1.5, -.36], [s * .5, .4, -1], [s * -1, .1, 0]], rest: (s) => [[s * .30, .86, -.10], [s * .05, -1, -.12], [s * -.1, 0, -1]], show: (s) => [[s * .24, 1.38, -.42], [0, .92, -.4], [s * -1, .1, 0]], aim: (s) => [[s * .16, 1.42, -.52], [s * -.05, .22, -1], [0, 1, .2]], cupL: (s) => [[s * .17, 1.25, -.40], [s * -.25, .1, -1], [0, 1, 0]], wind: (s) => [[s * .34, 1.52, .02], [s * .1, .9, -.2], [s * -1, .2, 0]], thrown: (s) => [[s * .12, 1.42, -.68], [0, .05, -1], [s * -.6, .8, 0]] };
+const SIDE = { pray: (s) => [[s * .045, 1.30, -.34], [0, 1, -.25], [0, .25, 1]], swipeF: (s) => [[s * .12, 1.55, -.74], [s * .1, .3, -1], [s * -1, .1, 0]], palmUp: (s) => [[s * .15, 1.52, -.60], [0, 1, .12], [s * -1, 0, 0]], palmOut: (s) => [[s * .15, 1.40, -.64], [0, 1, -.15], [s * -1, 0, 0]], pushIn: (s) => [[s * .14, 1.28, -.26], [0, 1, -.2], [s * -1, 0, 0]], palmBack: (s) => [[s * .24, 1.30, -.10], [0, 1, -.15], [s * -1, 0, 0]], gripAt: (s) => [[s * .16, 1.44, -.46], [0, .3, -1], [s * -.6, .8, 0]], guard: (s) => [[s * .17, 1.36, -.20], [0, .1, -1], [s * -.3, 1, 0]], jab: (s) => [[s * .05, 1.42, -.70], [0, 0, -1], [s * -.9, .4, 0]], swipeA: (s) => [[s * -.24, 1.45, -.46], [0, .5, -1], [s * -1, .1, 0]], swipeB: (s) => [[s * .62, 1.5, -.36], [s * .5, .4, -1], [s * -1, .1, 0]], rest: (s) => [[s * .30, .86, -.10], [s * .05, -1, -.12], [s * -.1, 0, -1]], show: (s) => [[s * .24, 1.38, -.42], [0, .92, -.4], [s * -1, .1, 0]], aim: (s) => [[s * .16, 1.42, -.52], [s * -.05, .22, -1], [0, 1, .2]], cupL: (s) => [[s * .17, 1.25, -.40], [s * -.25, .1, -1], [0, 1, 0]], wind: (s) => [[s * .34, 1.52, .02], [s * .1, .9, -.2], [s * -1, .2, 0]], thrown: (s) => [[s * .12, 1.42, -.68], [0, .05, -1], [s * -.6, .8, 0]] };
 function simulate(dt) {
   const t = sim.t += dt, k = sim.keys; const mv = new V3((k.d ? 1 : 0) - (k.a ? 1 : 0), 0, (k.s ? 1 : 0) - (k.w ? 1 : 0));
   if (mv.lengthSq()) { mv.normalize().applyAxisAngle(_up, sim.orbit.a); rig.position.addScaledVector(mv, 2.6 * dt); const L = HALF - .5; rig.position.x = clamp(rig.position.x, -L, L); rig.position.z = clamp(rig.position.z, -L, L); }
-  const td = dummy.state === 'down' && sim.act !== 'blue' ? _w.set(rig.position.x - Math.sin(sim.yaw), 0, rig.position.z - Math.cos(sim.yaw)) : dummy.center, face = Math.atan2(-(td.x - rig.position.x), -(td.z - rig.position.z)); sim.yaw += Math.atan2(Math.sin(face - sim.yaw), Math.cos(face - sim.yaw)) * damp(5, dt);
+  const hang = powers.blues.find((b) => b.on && b.state === 'hang'), td = hang && sim.act === 'nuke' ? hang.p : dummy.state === 'down' && sim.act !== 'blue' ? _w.set(rig.position.x - Math.sin(sim.yaw), 0, rig.position.z - Math.cos(sim.yaw)) : dummy.center, face = Math.atan2(-(td.x - rig.position.x), -(td.z - rig.position.z)); sim.yaw += Math.atan2(Math.sin(face - sim.yaw), Math.cos(face - sim.yaw)) * damp(5, dt);
   rig.rotation.y = sim.yaw; rig.updateMatrixWorld(true);
   pose.head.p.set(Math.sin(t * .8) * .008, 1.735 + Math.sin(t * 1.6) * .005, 0).applyMatrix4(rig.matrixWorld);
   pose.head.q.setFromEuler(new THREE.Euler(-.03 + Math.sin(t * .6) * .02, sim.yaw, 0, 'YXZ'));
@@ -92,6 +94,14 @@ function simulate(dt) {
     if (!n('red-burst')) { goal[1] = 'aim'; btn[1] = [0, 1]; sim.mark = t; if (t > 6) sim.act = null; }
     else if (sim.act === 'red') { goal[1] = 'aim'; btn[1] = [0, 1]; if (u > .8) sim.act = null; }
     else { goal[1] = 'palmOut'; btn[1] = u < .25 ? [0, 1] : [0, 0]; if (n('max-red-burst') ? (sim.end ??= t, t - sim.end > .9) : u > 5) sim.act = null; }
+  } else if (sim.act === 'purple') {
+    if (!n('purple-ready')) { goal[0] = goal[1] = 'pray'; btn[0] = btn[1] = [0, 1]; sim.mark = t; if (t > 8) sim.act = null; }
+    else { goal[1] = 'aim'; btn[1] = n('purple-shot') ? [0, 1] : [0, u > 1.8 ? 1 : 0]; if (n('purple-shot') && (sim.end ??= t, t - sim.end > 1.2)) sim.act = null; }
+  } else if (sim.act === 'nuke') { // Maximum Blue for the kill, then Maximum Red into it
+    if (!n('max-blue-pushed')) { const r = n('max-blue-ready'); goal[0] = goal[1] = !r ? 'cupL' : u < .3 ? 'pushIn' : 'palmOut'; circ = r ? 0 : smooth(.3, .6, t); speed = 13; if (!r) sim.mark = t; if (t > 9) sim.act = null; }
+    else if (!n('max-blue-armed')) { goal[0] = goal[1] = 'cupL'; circ = 1; sim.mark = t; if (t > 22) sim.act = null; }
+    else if (!n('blue-hangs')) { goal[1] = u < .9 ? 'swipeA' : u < 1.6 ? 'swipeF' : 'rest'; speed = u < .9 ? 3.5 : 10; sim.m2 = t; if (u > 6) sim.act = null; }
+    else { const w = t - sim.m2; if (w < 1.2) goal[1] = 'rest'; else if (!n('red-burst')) { goal[1] = 'aim'; btn[1] = [0, 1]; sim.m3 = t; } else { goal[1] = 'palmUp'; btn[1] = t - sim.m3 < .2 ? [0, 1] : [0, 0]; if (n('hollow-purple-nuke') ? (sim.end ??= t, t - sim.end > 2.5) : t - sim.m3 > 6) sim.act = null; } }
   } else if (sim.act === 'punch') {
     const w = t % .8, side = Math.floor(t / .8) % 2 ? 0 : 1; goal[0] = goal[1] = 'guard'; if (w > .35 && w < .62) { goal[side] = 'jab'; speed = 19; } btn[0] = btn[1] = [1, 1]; if (t > 2.4) sim.act = null;
   } else if (sim.act === 'palm') { // step in, grab, three palms
@@ -107,17 +117,20 @@ function simulate(dt) {
     _q.copy(rig.quaternion).multiply(aimQ(new V3(...f), new V3(...th))); h.q.slerp(_q, damp(speed * 1.2, dt)); [h.grip, h.trigger] = btn[i];
   });
   const o = sim.orbit; sim.look.lerp(_v.set(rig.position.x, 1.25, rig.position.z).add(_w.copy(dummy.center).setY(1.1).sub(_v).multiplyScalar(.4).clampLength(0, 2)), damp(4, dt));
-  const wide = Math.max(1, 1.25 / camera.aspect); camera.position.set(Math.sin(o.a) * Math.cos(o.e), Math.sin(o.e), Math.cos(o.a) * Math.cos(o.e)).multiplyScalar(o.d * wide).add(sim.look); camera.position.y = Math.max(.25, camera.position.y); camera.lookAt(sim.look);
+  // Step back so the big finishes fit in view.
+  const far = powers.purple.nukes[0]?.p || (sim.act === 'nuke' && powers.blues.find((b) => b.on && b.state === 'hang')?.p); sim.wide = lerp(sim.wide || 0, far ? 1 : 0, damp(3, dt)); let ang = o.a; if (far) sim.far = far.clone();
+  if (sim.wide > .01 && sim.far) { const q = Math.atan2(rig.position.x - sim.far.x, rig.position.z - sim.far.z) + .42; ang = o.a + Math.atan2(Math.sin(q - o.a), Math.cos(q - o.a)) * sim.wide; }
+  const wide = Math.max(1, 1.25 / camera.aspect) * (1 + sim.wide * .75); camera.position.set(Math.sin(ang) * Math.cos(o.e), Math.sin(o.e), Math.cos(ang) * Math.cos(o.e)).multiplyScalar(o.d * wide).add(sim.look); camera.position.y = Math.max(.25, camera.position.y); camera.lookAt(sim.look);
 }
 
 // ---- loop ----------------------------------------------------------------------------------------------
-let avatar, powers, last = 0; const camP = new V3();
+const hud = new Hud(scene, dummy); let avatar, powers, last = 0; const camP = new V3();
 function frame(now) {
   const dt = clamp((now - last) / 1000, .001, .05); last = now; world.uTime.value += dt; beginEnergy();
   const xr = renderer.xr.isPresenting; if (xr) readXR(dt); else simulate(dt);
   camera.getWorldPosition(camP); if (xr) camP.copy(pose.head.p);
   if (xr) fx.sound.listen(pose.head.p, pose.head.q); else fx.sound.listen(camera.getWorldPosition(_x), camera.getWorldQuaternion(_q)); powers.update(dt, pose.hands, pose.head, rig); avatar.update(dt, pose, powers.out, camP);
-  dummy.update(dt, pose.head.p); fx.parts.update(dt); fx.arcs.update(dt, camP); fx.shocks.update(dt);
+  dummy.update(dt, pose.head.p); hud.update(dt, camP, powers.flat); fx.parts.update(dt); fx.arcs.update(dt, camP); fx.shocks.update(dt);
   land.blobs[0].set(avatar.hips.x, avatar.hips.z, .55, .5); const c = dummy.center; land.blobs[1].set(c.x, c.z, .5 + c.y * .22, clamp(.62 - c.y * .16, 0, .6));
   if (!window.game?.blind) renderer.render(scene, camera);
 }
@@ -126,7 +139,7 @@ function present(on) {
   avatar.showHead(!on); document.body.classList.toggle('xr', on);
   if (on) { rig.add(camera); rig.rotation.set(0, 0, 0); rig.position.set(0, 0, 4.2); camera.position.set(0, 0, 0); camera.quaternion.identity(); fitT = 0; fitMax = 0; }
   else { scene.add(camera); avatar.fit(1.735); camera.fov = 55; camera.aspect = innerWidth / innerHeight; camera.updateProjectionMatrix(); renderer.setSize(innerWidth, innerHeight); }
-  dummy.reset();
+  dummy.reset(); if (powers.ce) powers.setCE(false);
 }
 let session = null;
 async function enterVR() {
@@ -141,7 +154,7 @@ async function setupXR() {
   const b = $('vr'), ok = navigator.xr && await navigator.xr.isSessionSupported('immersive-vr').catch(() => false);
   if (ok) { b.disabled = false; b.onclick = enterVR; } else { b.textContent = 'No headset here'; $('note').textContent = 'Open this page in your headset’s browser to play in VR. You can try the powers here first.'; }
 }
-function act(n) { fx.sound.start(); if (!['point', 'two', 'fist'].includes(n)) { if (sim.act) return; sim.keep = 'open'; sim.act = n; sim.t = 0; sim.mark = 0; sim.phase = null; sim.end = undefined; sim.from = powers.clock + .001; } else sim.keep = sim.keep === n ? 'open' : n; document.querySelectorAll('[data-act]').forEach((b) => b.blur()); }
+function act(n) { fx.sound.start(); if (n === 'energy') { powers.setCE(!powers.ce); return; } if (!['point', 'two', 'fist'].includes(n)) { if (sim.act) return; sim.keep = 'open'; sim.act = n; sim.t = 0; sim.mark = 0; sim.phase = null; sim.end = undefined; sim.from = powers.clock + .001; if (n !== 'palm') powers.setCE(true); } else sim.keep = sim.keep === n ? 'open' : n; document.querySelectorAll('[data-act]').forEach((b) => b.blur()); }
 document.querySelectorAll('[data-act]').forEach((b) => b.addEventListener('click', () => act(b.dataset.act)));
 addEventListener('keydown', (e) => { const k = e.key.toLowerCase(); sim.keys[k] = true; if (!e.repeat && { q: 1, e: 1 }[k]) act(k === 'q' ? 'blue' : 'red'); }); addEventListener('keyup', (e) => { sim.keys[e.key.toLowerCase()] = false; });
 const el = renderer.domElement, ptr = new Map(); let pinch = 0;
@@ -152,7 +165,7 @@ for (const n of ['pointerup', 'pointercancel']) el.addEventListener(n, (e) => { 
 el.addEventListener('wheel', (e) => { e.preventDefault(); sim.orbit.d = clamp(sim.orbit.d * Math.exp(e.deltaY * .001), 1.2, 9); }, { passive: false });
 
 Avatar.load(scene).then((a) => {
-  avatar = a; powers = new Powers(scene, fx, dummy, avatar);
+  avatar = a; powers = new Powers(scene, fx, dummy, avatar, land, hud);
   powers.haptic = (i, v, ms) => { const g = src[i]?.gamepad, h = g?.hapticActuators?.[0]; try { if (h?.pulse) h.pulse(clamp(v), ms); } catch { /* optional */ } };
   scene.add(camera); pose.hands.forEach((h, i) => h.local.set(i ? .3 : -.3, .9, -.1)); $('load').remove(); renderer.setAnimationLoop(frame); setupXR();
   let clock = 0; window.game = { step: (n = 1, dt = 1 / 60) => { renderer.setAnimationLoop(null); while (n--) { clock ||= last; clock += dt * 1000; frame(clock); } }, avatar, powers, dummy, pose, rig, sim, camera, renderer, scene, fx, act, enterVR, TUNE, RED };

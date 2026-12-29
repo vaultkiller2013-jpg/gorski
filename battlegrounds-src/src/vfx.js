@@ -7,7 +7,7 @@ const ADD = { transparent: true, depthWrite: false, blending: THREE.CustomBlendi
 const glow = (f) => { const i = f.lastIndexOf('}'); return f.slice(0, i) + ' vec3 g_=min(gl_FragColor.rgb,vec3(1.)); gl_FragColor=vec4(g_,clamp(max(g_.r,max(g_.g,g_.b))*.88,0.,1.)); }'; };
 
 // ---- particles: camera-facing quads that stretch along their motion --------------------------
-const MAX = 1500;
+const MAX = 1900;
 export class Particles {
   constructor(scene) {
     const g = new THREE.InstancedBufferGeometry(); g.setAttribute('position', new THREE.Float32BufferAttribute([-1, -1, 0, 1, -1, 0, 1, 1, 0, -1, 1, 0], 3)); g.setIndex([0, 1, 2, 0, 2, 3]);
@@ -139,7 +139,7 @@ export class Orb3D {
 // ---- expanding shells, ground rings, flashes ----------------------------------------------------
 export class Shocks {
   constructor(scene) {
-    this.pool = Array.from({ length: 18 }, () => { const u = { uC: { value: new THREE.Color() }, uK: { value: 0 }, uTime: world.uTime };
+    this.pool = Array.from({ length: 34 }, () => { const u = { uC: { value: new THREE.Color() }, uK: { value: 0 }, uTime: world.uTime };
       const mk = (geo, v, f, o = {}) => { const m = new THREE.Mesh(geo, new THREE.ShaderMaterial({ ...ADD, side: THREE.DoubleSide, uniforms: u, vertexShader: v, fragmentShader: glow(f), ...o })); m.visible = false; m.frustumCulled = false; m.renderOrder = 18; scene.add(m); return m; };
       return { t: 9, life: 1, u,
         shell: mk(sphere, `varying vec3 vN,vV,vO; void main(){ vO=position; vec4 v=modelViewMatrix*vec4(position,1.); vN=normalize(normalMatrix*normal); vV=normalize(-v.xyz); gl_Position=projectionMatrix*v; }`,
@@ -159,7 +159,8 @@ export class Shocks {
 
 // ---- sound: files made by make_sfx.py, placed where they happen --------------------------------------
 const ONE = ['blue_form', 'blue_grab', 'blue_throw', 'blue_end', 'red_charge', 'red_burst', 'red_fizzle', 'clash', 'dummy_hit', 'dummy_land',
-  'punch_wind', 'dummy_grab', 'palm_hit', 'palm_launch', 'max_ready', 'max_push', 'max_sweep', 'max_end', 'maxred_charge', 'maxred_burst'], LOOPS = ['blue_gather', 'blue_pull', 'max_blue'];
+  'punch_wind', 'dummy_grab', 'palm_hit', 'palm_launch', 'max_ready', 'max_push', 'max_sweep', 'max_end', 'maxred_charge', 'maxred_burst',
+  'ce_on', 'ce_off', 'purple_charge', 'flick', 'purple_shot', 'purple_nuke', 'ko'], LOOPS = ['blue_gather', 'blue_pull', 'max_blue', 'ce_loop', 'purple_loop'];
 export class Sound {
   constructor() {
     this.buf = {}; this.loops = {}; this.last = {}; this.log = [];
