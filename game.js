@@ -4530,7 +4530,7 @@ vec3 space(vec3 d){
   // the hole: dead black, a hard white ring, and light smeared across the front of it
   float R0=.27, ring=exp(-abs(a-R0)*85.)*1.8+exp(-max(a-R0,0.)*9.)*.42*(.65+.5*n3(vec3(cos(w*2.)*2.,sin(w*2.)*2.,a*16.-uTime*.35)));
   col=mix(vec3(0.),col,smoothstep(R0-.012,R0+.012,a)); col+=vec3(.80,.90,1.)*ring*step(R0-.03,a)*step(0.,c);
-  vec2 e=vec2(p.x,p.y*7.5+p.x*.55); float el=length(e); float band=smoothstep(.24,.34,el)*smoothstep(1.05,.4,el)*step(0.,c)*(.35+.8*n3(vec3(el*17.,t*1.3-uTime*.5,2.)));
+  vec2 e=vec2(p.x,p.y*7.5+p.x*.55); float el=length(e); float band=smoothstep(.24,.34,el)*smoothstep(1.05,.4,el)*step(0.,c)*(.35+.8*n3(vec3(el*17.,cos(t-uTime*.4)*1.5,sin(t-uTime*.4)*1.5+4.)));
   col+=mix(vec3(.45,.6,1.),vec3(1.),band)*band*1.15;
   // lines of light racing outward: hard as it opens, faint afterwards
   float s=t*32., si=floor(s), sh=h3(vec3(si,4.,1.)), z=fract(sh*7.+uTime*(.16+sh*.35)), rr=.35+z*z*2.6, L=.05+z*(.3+uOpen*.9);
