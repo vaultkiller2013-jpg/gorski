@@ -38,7 +38,7 @@ export class Purple {
       P.both(.1 + kr * .1 + kb * .15 + m * .55, 20);
       if (t >= PT.done) { this.state = 'ready'; this.t = 0; this.snd = null; this.fresh = [false, false]; this.size = .3; shocks.add('flash', c, PURPLE, 1, 5, .55); shocks.add('flash', c, WHITE, .4, 2.2, .3); shocks.add('shell', c, PURPLE, .2, 6, .8); shocks.add('disc', c, PURPLE, .3, 9, .9); parts.outflow(c, .3, PURPLE, 140, 8, .015, .8); P.boomRing(c, PURPLE, .8, 14); P.both(1, 400); P.say('purple-ready'); }
     } else if (this.state === 'ready') {
-      this.t += dt; const h = this.flickHand ?? 1; hands.forEach((x, i) => { if (x.trigger < .3) this.fresh[i] = true; }); this.size = lerp(this.size, .62, damp(2.5, dt));
+      this.t += dt; const h = hands[1].gone ? 0 : 1; if (hands[0].gone && hands[1].gone) return this.cancel(); hands.forEach((x, i) => { if (x.trigger < .3) this.fresh[i] = true; }); this.size = lerp(this.size, .62, damp(2.5, dt));
       const aim = this.aim(h), want = _c.copy(K[h].palm).addScaledVector(aim, .5 + this.size * 1.25); want.y = Math.max(want.y, this.size + .1); this.pos.lerp(want, damp(11, dt)); this.r.set(this.rp, 0, 0, dt); this.b.set(this.bp, 0, 0, dt); this.o.set(this.pos, this.size, 1.25, dt); this.halo(this.pos, this.size, dt, 1);
       P.out.lift = 1; P.out.flutter = 1; P.out.aura.set(.2, .04, .42); P.both(.3, 20); loop = .8;
       const i = hands.findIndex((x, n) => this.fresh[n] && x.trigger > .5); if (i >= 0) this.shoot(i); else if (this.t > PT.hold) this.cancel();
@@ -48,7 +48,7 @@ export class Purple {
     this.scorch = Math.max(0, this.scorch - dt / 25); this.scar = Math.max(0, this.scar - dt / 25); this.land.cut[1].y = clamp(this.scar * 4); this.land.blobs[2].w = clamp(this.scorch * 3) * .78;
   }
   pose(hands) { // after the normal hand poses are chosen
-    if (this.state === 'ready') hands.forEach((h, i) => { if (h.raw !== 'fist' && i === 1) h.pose = 'flick'; }); else if (this.state === 'make') hands.forEach((h) => { h.pose = 'pray'; h.charge = clamp(this.t / PT.done) * .6; });
+    if (this.state === 'ready') hands.forEach((h, i) => { if (h.raw !== 'fist' && i === (hands[1].gone ? 0 : 1)) h.pose = 'flick'; }); else if (this.state === 'make') hands.forEach((h) => { h.pose = 'pray'; h.charge = clamp(this.t / PT.done) * .6; });
     this.flick.forEach((v, i) => { if (v > 0) hands[i].pose = 'flicked'; });
   }
   aim(i) { return this.P.avatar.fdir[i].clone().lerp(this.P.fwd, .35).normalize(); }

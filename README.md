@@ -12,6 +12,7 @@ A VR anime powers game in the browser. **Play:** https://vaultkiller2013-jpg.git
 - **Purple nuke**: finish the dummy with Maximum Blue so the orb stays in the air, then hit it with Maximum Red.
 - **Punch**: throw a fist forward to send wind flying.
 - **Black Flash**: with Cursed Energy on, a fist that connects with the dummy has a 1 in 3 chance to hit 2.5 times as hard.
+- **Saw**: lower an arm onto the blade and it comes off at the wrist, elbow or shoulder, whichever is closest. With Cursed Energy on, press B and Y together to grow it back: bone, nerves, arteries, skin, clothes.
 - **Palm combo**: hold the dummy with grip and hit it 3 times with your other open palm.
 
 Every sound is original and made by `battlegrounds-src/make_sfx.py`.

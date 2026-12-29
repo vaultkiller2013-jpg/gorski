@@ -74,7 +74,7 @@ export class Powers {
     const zone = this.zone > 0; this.zone = Math.max(0, (this.zone || 0) - dt);
     if (this.beat) {
       for (let i = 0; i < 6; i++) { const b = B[AURA[(Math.random() * AURA.length) | 0]].getWorldPosition(new V3()); if (b.distanceTo(this.headP) < .34) continue; const d = randDir().setY(0).multiplyScalar(rand(.05, .12)); parts.flame(b.add(d), new V3(d.x * 1.5, rand(.6, 1.3), d.z * 1.5), rand(.06, .12), .36, BLUE, .8); }
-      this.kin.forEach((k, i) => { const fist = this.enchant[i], h = this.hq[i]; // the fists burn hottest: that is the enchanted punch
+      this.kin.forEach((k, i) => { if (this.lost[i]) return; const fist = this.enchant[i], h = this.hq[i]; // the fists burn hottest: that is the enchanted punch
         for (let n = 0; n < (fist ? 3 : 1); n++) { const q = randDir().multiplyScalar(.045).add(k.palm); if (fist) q.addScaledVector(this.fingers(h), .03); parts.flame(q, randDir().multiplyScalar(.18).addScaledVector(k.v, -.22).add(_v.set(0, fist ? .75 : .5, 0)), fist ? rand(.05, .085) : rand(.022, .036), fist ? .26 : .22); }
         if (Math.random() < (fist ? .12 : .03)) arcs.add(k.palm, k.palm.clone().addScaledVector(randDir(), rand(.1, .2)), BLUE, .004, .1, .35);
         if (zone && Math.random() < .22) { arcs.add(k.palm, k.palm.clone().addScaledVector(randDir(), rand(.12, .3)), WHITE, .008, .13, .35, true); parts.sparks(k.palm, 1, .5, 1.6, .008, .3); } });
@@ -104,7 +104,7 @@ export class Powers {
   }
   // A quick, straight drag of one hand. Circling hands never move this straight.
   swipe() {
-    for (const [i, k] of this.kin.entries()) { const T = k.trail; if (T.length < 3) continue; let path = 0; for (let n = 1; n < T.length; n++) path += T[n].p.distanceTo(T[n - 1].p);
+    for (const [i, k] of this.kin.entries()) { if (this.lost?.[i]) continue; const T = k.trail; if (T.length < 3) continue; let path = 0; for (let n = 1; n < T.length; n++) path += T[n].p.distanceTo(T[n - 1].p);
       const d = T[T.length - 1].p.clone().sub(T[0].p), l = d.length(); if (l > .4 && l / path > .93 && k.sp > 1.3) return { i, dir: d.divideScalar(l).applyQuaternion(this.rq) }; }
     return null;
   }
@@ -117,7 +117,7 @@ export class Powers {
     this.out.lift = 0; this.out.flutter = 0; this.out.aura.set(0, 0, 0);
     this.fwd.set(0, 0, -1).applyQuaternion(head.q); if (Math.abs(this.fwd.y) < .95) this.flat.set(this.fwd.x, 0, this.fwd.z).normalize();
     this.snd = { gather: 0, gp: null, gr: 1, pull: 0, pp: null, max: 0, mp: null, mr: 1 };
-    this.track(hands, rig); this.enchant = hands.map((h) => this.ce && h.grip > .5 && h.trigger > .5); this.hq = hands.map((h) => h.q); this.headP.copy(head.p);
+    this.track(hands, rig); this.lost = hands.map((h) => h.gone); this.enchant = hands.map((h) => this.ce && h.grip > .5 && h.trigger > .5); this.hq = hands.map((h) => h.q); this.headP.copy(head.p);
     const xa = hands[0].face > .5 && hands[1].face > .5; if (xa && !this.pressed) this.setCE(!this.ce); this.pressed = xa; this.aura(dt); this.purple.update(dt, hands, head);
     this.dummy.wait = this.blues.some((b) => b.on && (b.state === 'max' || b.state === 'sweep'));
     const pr = this.gather(dt, hands, origin);
@@ -136,7 +136,7 @@ export class Powers {
   gather(dt, hands, origin) {
     const { parts, arcs, shocks, sound } = this.fx;
     const redBusy = this.reds.some((r) => r.t > TUNE.redWait || r.max), held = this.blues.some((b) => b.on && b.state === 'held');
-    const fist = hands.some((h) => h.grip > .5 && h.trigger > .5) || this.purple.busy || this.purple.near;          // a fist never makes Blue
+    const fist = hands.some((h) => h.grip > .5 && h.trigger > .5) || hands.some((h) => h.gone) || this.purple.busy || this.purple.near;          // a fist never makes Blue
     const mid = this.mid = this.kin[0].palm.clone().add(this.kin[1].palm).multiplyScalar(.5);
     const max = this.blues.find((b) => b.on && (b.state === 'max' || b.state === 'sweep')), orb = this.blues.find((b) => b.on && b.state === 'hover' && b.p.distanceTo(mid) < .7);
     const pr = this.circle.update(dt, hands[0].local, hands[1].local, !redBusy && !held && !fist && !this.hold && (max || orb || this.blues.some((b) => !b.on)));
@@ -160,7 +160,7 @@ export class Powers {
   poses(dt, hands, pr) {
     const { sound } = this.fx;
     hands.forEach((h, i) => {
-      const g = h.grip > .5, t = h.trigger > .5, k = this.kin[i], r = this.reds[i]; h.raw = g && t ? 'fist' : g ? 'point' : t ? 'two' : 'open';
+      const g = h.grip > .5, t = h.trigger > .5, k = this.kin[i], r = this.reds[i]; h.raw = h.gone ? 'none' : g && t ? 'fist' : g ? 'point' : t ? 'two' : 'open';
       h.pose = h.raw === 'open' ? (r.max || k.sp > 1 && this.hold ? 'palm' : pr > .08 ? 'cup' : 'open') : h.raw; h.charge = 0;
       if (g && !this.prevGrip[i]) {
         const near = this.blues.find((b) => b.on && b.state === 'hover' && b.age > .15 && b.p.distanceTo(k.palm) < .24 + b.r);
@@ -262,7 +262,7 @@ export class Powers {
       }
       if (b.ready) {
         b.p.lerp(this.mid, damp(this.mid.distanceTo(b.p) < .6 ? 10 : 0, dt)); this.both(.35, 20); if (beat && Math.random() < .5) arcs.add(b.p, b.p.clone().addScaledVector(randDir(), rand(.15, .4)), BLUE, .007, .1, .35);
-        const v = this.kin.map((k) => k.v.dot(this.flat)); if (Math.min(v[0], v[1]) > .55 && this.pushed > .1) return this.pushOut(b, origin);
+        const v = this.kin.map((k) => k.v.dot(this.flat)); if (!this.lost.some(Boolean) && Math.min(v[0], v[1]) > .55 && this.pushed > .1) return this.pushOut(b, origin);
       }
       b.r = lerp(b.r, .085 + b.q * .055 + (b.ready ? .02 : 0), damp(5, dt)); Object.assign(this.snd, { gather: .3 + b.q * .6, gp: b.p, gr: 1.15 - b.q * .35 });
       this.out.lift = Math.max(this.out.lift, b.q * .8); if (b.q > .02) { this.out.aura.set(.02, .1, .3).multiplyScalar(b.q); this.out.flutter = Math.max(this.out.flutter, b.q); }

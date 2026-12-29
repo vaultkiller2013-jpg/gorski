@@ -1,6 +1,6 @@
 import * as THREE from 'three';
 import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
-import { world, GLOW_GLSL, SUN, V3, Q4, clamp, lerp, smooth, damp } from './shared.js';
+import { world, GLOW_GLSL, NOISE_GLSL, SUN, V3, Q4, clamp, lerp, smooth, damp } from './shared.js';
 
 const EYE = new V3(0, 1.735, -0.125);          // between the eyes, in model space (faces -Z)
 const PALM = 0.085;                            // wrist to palm centre, metres
@@ -11,8 +11,8 @@ const VERT = /* glsl */`
 #include <common>
 #include <skinning_pars_vertex>
 uniform float uTime,uMirrorX,uFlutter,uLift; uniform vec3 uSwing; uniform vec4 uF[4];
-attribute float cloth; attribute vec3 soft; varying vec2 vUv; varying vec3 vN,vW;
-void main(){
+attribute float cloth,arm,skinp; attribute vec3 soft; varying vec2 vUv; varying vec3 vN,vW,vP; varying vec2 vA;
+void main(){ vA=vec2(arm,skinp); vP=position;
   #include <beginnormal_vertex>
   #include <skinbase_vertex>
   #include <skinnormal_vertex>
@@ -33,16 +33,22 @@ void main(){
   if(uMirrorX>-90.){ w.x=2.*uMirrorX-w.x; }
   gl_Position=projectionMatrix*viewMatrix*vec4(w,1.);
 }`;
+const LOOSE = `uniform float uMirrorX; attribute float arm,skinp; varying vec2 vUv; varying vec3 vN,vW,vP; varying vec2 vA; void main(){ vA=vec2(arm,skinp); vP=position; vUv=uv; vN=mat3(modelMatrix)*normal; vec3 w=(modelMatrix*vec4(position,1.)).xyz; vW=w; if(uMirrorX>-90.) w.x=2.*uMirrorX-w.x; gl_Position=projectionMatrix*viewMatrix*vec4(w,1.); }`;
 const FRAG = /* glsl */`
-uniform sampler2D map,shade; uniform vec3 uSun,uCam,uAura; uniform float uMirrorX; varying vec2 vUv; varying vec3 vN,vW; ${GLOW_GLSL}
+uniform sampler2D map,shade; uniform vec3 uSun,uCam,uAura; uniform float uMirrorX,uKeep; uniform vec4 uArm[2]; varying vec2 vUv; varying vec3 vN,vW,vP; varying vec2 vA; ${GLOW_GLSL} ${NOISE_GLSL}
 void main(){
+  // arms can be missing past a point: uArm = skin edge, cloth edge, glow of regrowth, on + bloodstain
+  float ta=abs(vA.x),grow=0.,wet=0.;
+  if(uKeep>0.){ if(ta<uKeep) discard; wet=exp(-(ta-uKeep)*30.); }
+  else if(ta>.001){ vec4 A=vA.x>0.?uArm[1]:uArm[0]; if(A.w>.5){ float e=(vA.y>.5?A.x:A.y)+(n3(vP*150.)-.5)*(.003+A.z*.02)-ta; if(e<0.) discard; grow=exp(-e*42.)*A.z; wet=exp(-e*26.)*(A.w-1.); } }
   vec3 n=normalize(vN); vec3 cam=uCam; if(uMirrorX>-90.) cam.x=2.*uMirrorX-cam.x;
   vec3 v=normalize(cam-vW); if(dot(n,v)<0.) n=-n;
   float l=smoothstep(.02,.12,dot(n,uSun));
   vec3 c=mix(texture2D(shade,vUv).rgb*vec3(.86,.9,1.05),texture2D(map,vUv).rgb,l);
+  if(wet>.01) c=mix(c,vec3(.30,.004,.012)*(.6+.4*l),smoothstep(.3,.5,wet+(n3(vP*70.)-.5)*.5));
   float rim=pow(1.-max(dot(n,v),0.),3.);
   c+=vec3(.55,.7,.9)*rim*.16*(.4+l);
-  vec3 e=energyLight(vW,n); c+=(c*1.6+.09)*e+e*rim*.5+uAura*rim;
+  vec3 e=energyLight(vW,n); c+=(c*1.6+.09)*e+e*rim*.5+uAura*rim+(vec3(.12,.5,1.)*1.5+vec3(.7)*grow)*grow;
   gl_FragColor=vec4(c,1.);
   #include <colorspace_fragment>
 }`;
@@ -102,7 +108,7 @@ export class Avatar {
   constructor(scene, root, shades) {
     this.root = root; scene.add(root); root.updateMatrixWorld(true);
     this.bones = {}; this.rest = {}; this.head = []; this.mirror = [];
-    this.uni = { uSwing: { value: new V3() }, uFlutter: { value: 0 }, uLift: { value: 0 }, uCam: { value: new V3() }, uAura: { value: new V3() }, uSun: { value: SUN } };
+    this.uni = { uSwing: { value: new V3() }, uFlutter: { value: 0 }, uLift: { value: 0 }, uCam: { value: new V3() }, uAura: { value: new V3() }, uSun: { value: SUN }, uArm: { value: [new THREE.Vector4(9, 9, 0, 0), new THREE.Vector4(9, 9, 0, 0)] }, uKeep: { value: 0 } }; this.mirrorX = MIRROR_X;
     const meshes = [];
     root.traverse((o) => {
       if (o.isBone) { this.bones[o.name] = o; this.rest[o.name] = { p: o.getWorldPosition(new V3()), q: o.getWorldQuaternion(new Q4()), l: o.quaternion.clone() }; }
@@ -114,10 +120,12 @@ export class Avatar {
       for (let i = 0; i < p.count; i++) w[i] = /Shoe/.test(m.name + m.parent.name) ? 0 : clothWeight(src.name, p.getX(i), p.getY(i), p.getZ(i));
       m.geometry.setAttribute('cloth', new THREE.BufferAttribute(w, 1));
       m.geometry.setAttribute('soft', softNormals(m.geometry));
+      if (/Top/.test(src.name)) this._arms(m, src);
       const make = (mirrorX, extra) => new THREE.ShaderMaterial({
         vertexShader: VERT, fragmentShader: FRAG, side: THREE.DoubleSide, ...extra,
         uniforms: { ...world, ...this.uni, map: { value: src.map }, shade: { value: shades[kind] }, uMirrorX: { value: mirrorX } },
       });
+      if (m === this.top) this.loose = (keep, mir) => { const q = make(mir ? MIRROR_X : -100, mir ? { stencilWrite: true, stencilRef: 1, stencilFunc: THREE.EqualStencilFunc } : {}); q.vertexShader = LOOSE; q.uniforms.uKeep = { value: keep }; return q; }; // a part that has come off
       m.material = make(-100); m.frustumCulled = false;
       if (/Accessory|Hair/.test(src.name)) this.head.push(m);
       const r = new THREE.SkinnedMesh(m.geometry, make(MIRROR_X, { stencilWrite: true, stencilRef: 1, stencilFunc: THREE.EqualStencilFunc }));
@@ -131,6 +139,21 @@ export class Avatar {
     this.fingers = [0, 1].map(() => Array.from({ length: 14 }, () => ({ x: 0, v: 0 })));
     this.palm = [new V3(), new V3()]; this.tip = [new V3(), new V3()]; this.fdir = [new V3(), new V3()];
     this._handBasis();
+  }
+
+  // Marks how far down an arm each point is (right +, left -), and which points are bare hand.
+  _arms(m, src) {
+    this.top = m; const g = m.geometry, p = g.attributes.position, N = p.count, arm = new Float32Array(N), bare = new Float32Array(N), names = m.skeleton.bones.map((b) => b.name), si = g.attributes.skinIndex, sw = g.attributes.skinWeight;
+    ['Left', 'Right'].forEach((s, i) => { const S = this.rest[`bone_${s}Arm`].p, u = this.rest[`bone_${s}Hand`].p.clone().sub(S).normalize(), on = names.map((n) => new RegExp(`^bone_${s}(Arm|ForeArm|Hand|_Finger|_Weapon)`).test(n)), hand = names.map((n) => new RegExp(`^bone_${s}(Hand|_Finger|_Weapon)`).test(n));
+      for (let k = 0; k < N; k++) { let w = 0; for (let q = 0; q < 4; q++) if (on[si.getComponent(k, q)]) w += sw.getComponent(k, q); if (w > .3) arm[k] = (i ? 1 : -1) * Math.max(.0011, _d.fromBufferAttribute(p, k).sub(S).dot(u)) * smooth(.3, .6, w); } });
+    // hands are separate shells from the jacket: follow the triangles from a fingertip
+    const par = Int32Array.from({ length: N }, (_, i) => i), f = (i) => { while (par[i] !== i) i = par[i] = par[par[i]]; return i; }, seen = new Map(), ix = g.index;
+    for (let i = 0; i < N; i++) { const k = [p.getX(i), p.getY(i), p.getZ(i)].map((v) => Math.round(v * 5e3)).join(); if (seen.has(k)) par[f(i)] = f(seen.get(k)); else seen.set(k, i); }
+    for (let i = 0; i < ix.count; i += 3) { const a = f(ix.getX(i)); par[f(ix.getX(i + 1))] = a; par[f(ix.getX(i + 2))] = a; }
+    let lo = 0, hi = 0; for (let i = 0; i < N; i++) { if (arm[i] < arm[lo]) lo = i; if (arm[i] > arm[hi]) hi = i; } const L = f(lo), H = f(hi), tone = [0, 0, 0]; let n = 0;
+    const im = src.map.image, c = document.createElement('canvas'); c.width = c.height = 128; const x = c.getContext('2d', { willReadFrequently: true }); x.drawImage(im, 0, 0, 128, 128); const px = x.getImageData(0, 0, 128, 128).data, uv = g.attributes.uv;
+    for (let i = 0; i < N; i++) if (f(i) === L || f(i) === H) { bare[i] = 1; const q = (clamp(Math.floor(uv.getY(i) * 128), 0, 127) * 128 + clamp(Math.floor(uv.getX(i) * 128), 0, 127)) * 4; for (let k = 0; k < 3; k++) tone[k] += px[q + k]; n++; }
+    this.skinTone = new THREE.Color().setRGB(...tone.map((v) => v / n / 255), THREE.SRGBColorSpace); g.setAttribute('arm', new THREE.BufferAttribute(arm, 1)); g.setAttribute('skinp', new THREE.BufferAttribute(bare, 1));
   }
 
   _buildMirror(scene) {

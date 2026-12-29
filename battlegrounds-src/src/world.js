@@ -90,7 +90,7 @@ export function buildWorld(scene) {
 }
 
 export function buildSign(scene) {
-  const W = 1024, H = 1450, c = document.createElement('canvas'); c.width = W; c.height = H; const g = c.getContext('2d');
+  const W = 1024, H = 1600, c = document.createElement('canvas'); c.width = W; c.height = H; const g = c.getContext('2d');
   g.fillStyle = '#17202b'; g.fillRect(0, 0, W, H); g.strokeStyle = '#d8b46a'; g.lineWidth = 10; g.strokeRect(14, 14, W - 28, H - 28);
   let y = 22; const head = (s, col) => { y += 60; g.fillStyle = col; g.font = 'bold 46px sans-serif'; g.fillText(s, 56, y); }, line = (s) => { y += 44; g.fillStyle = '#eef3f7'; g.font = '34px sans-serif'; g.fillText(s, 56, y); };
   head('Hands', '#d8b46a'); line('Grip: point.  Trigger: two fingers.  Both: fist.  None: palm.');
@@ -100,6 +100,7 @@ export function buildSign(scene) {
   head('Reversal Red', '#ff6a5c'); line('Hold two fingers up until it bursts.');
   head('Maximum Red', '#ff6a5c'); line('Right after Red, hold your open palm out in front.');
   head('Hollow Purple', '#c58bff'); line('Hold both triggers with your hands pressed together.'); line('When it forms, let go, aim, and pull a trigger to flick it.'); line('Or finish the dummy with Maximum Blue, then hit the'); line('floating Blue with Maximum Red.');
+  head('Saw', '#ff6a5c'); line('Lower an arm onto the blade. To grow it back, turn on'); line('Cursed Energy, then press B and Y together.');
   head('Close up', '#d8b46a'); line('Hold the dummy with grip, hit it 3 times with a palm.'); line('With Cursed Energy, a fist that connects has a 1 in 3'); line('chance of a Black Flash.');
   const tx = new THREE.CanvasTexture(c); tx.colorSpace = THREE.SRGBColorSpace; tx.anisotropy = 8;
   const s = new THREE.Group(), w = 1.6, h = w * H / W, m = new THREE.Mesh(new THREE.PlaneGeometry(w, h), new THREE.MeshBasicMaterial({ map: tx }));

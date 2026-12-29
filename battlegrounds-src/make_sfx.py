@@ -207,3 +207,14 @@ for side in (0, 1):
     late = int(.13 * SR); y[late:] += .8 * drive(sweep(ecurve(t, (0, 190), (.1, 58), (d, 30))) * np.exp(-t * 2.6), 4)[:len(t) - late]
     L.append(room(drive(y, 1.8), 2.2, .35, 2600, .018 + .012 * side)[:int(3.6 * SR)])
 save('black_flash', np.stack(L), peak=.92)
+
+# ---------------- the saw, and growing back ----------------
+d = 3.5; t = T(d); save('saw_loop', loop(lp(drive(.5 * saw(118 + 0 * t) + .35 * sweep(1180 + 14 * np.sin(2 * np.pi * 5 * t)) + .2 * sweep(2360 + 20 * np.sin(2 * np.pi * 7 * t)), 1.6), 5200) * .5 + shaped(d, lambda s, f: band(f, 3100, .5) + .5 * band(f, 700, .7)) * .5, .5), True, .7)
+d = 1.1; t = T(d); e = curve(t, (0, .3), (.04, 1), (.45, .8), (.62, .1), (d, 0)); rough = 1 + .6 * np.sign(np.sin(2 * np.pi * 62 * t))
+x = drive(saw(ecurve(t, (0, 118), (.1, 74), (.5, 92), (d, 118))) + .7 * sweep(ecurve(t, (0, 1180), (.1, 620), (.5, 900), (d, 1180))), 3) * e * rough * .5 + shaped(d, lambda s, f: band(f, 2200, .9) + .8 * band(f, 480, .8)) * e * rough * 1.6
+x += crackle(d, lambda q: 160 * (q < .5), 400, 2600, .018) * .8 + .6 * shaped(d, lambda s, f: band(f, 520 * 2 ** (np.sin(s * 40)), .6) * np.exp(-((s - .6) / .16) ** 2)) * 2
+save('saw_cut', room(x, .8, .2))
+d = 1.7; t = T(d); save('heal_bone', room(crackle(d, lambda q: 26 + 70 * (q / d), 500, 2400, .02) * 1.2 + lp(drive(saw(ecurve(t, (0, 60), (d, 190)) * (1 + .1 * np.sin(2 * np.pi * 13 * t))), 2), 900) * .22 * (t / d) + shaped(d, lambda s, f: band(f, 300 * 2 ** (2 * s / d), .6)) * .5 * (t / d), 1.0, .3))
+sq = np.maximum(0, np.sin(2 * np.pi * np.cumsum(curve(T(1.5), (0, 5), (1.5, 11))) / SR)) ** 2; d = 1.5; t = T(d)
+save('heal_flesh', room(shaped(d, lambda s, f: band(f, 600 * 2 ** (1.1 * np.sin(s * 23)), .4) + .5 * band(f, 1800 * 2 ** (.7 * np.sin(s * 31)), .3), 512) * sq * 2 * curve(t, (0, 0), (.1, 1), (1.2, .9), (d, 0)) + .25 * sweep(ecurve(t, (0, 120), (d, 320))) * sq * curve(t, (0, 0), (.3, 1), (d, 0)), .8, .25))
+d = 1.3; t = T(d); save('heal_cloth', room(shaped(d, lambda s, f: band(f, 2600 * 2 ** (1.2 * s), .8)) * curve(t, (0, 0), (.5, 1), (.85, .3), (d, 0)) * 1.6 + sum(np.sin(2 * np.pi * f * t) * np.exp(-np.maximum(0, t - .75) * 6) * (t > .75) for f in (523, 784, 1175)) * .35, 1.4, .35))
