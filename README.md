@@ -1,8 +1,21 @@
+# Anime Game Battlegrounds
+
+A VR anime powers game in the browser. **Play:** https://vaultkiller2013-jpg.github.io/gorski/
+
+- Hold grip to point, hold trigger for two fingers, hold both for a fist.
+- **Lapis Blue** pulls: circle both hands close together, grab the orb with grip, then throw and let go.
+- **Reversal Red** repels: hold two fingers up until it bursts. It also blasts Blue away.
+- Left stick moves, right stick turns.
+
+The code is in `battlegrounds-src/`. Run `npm install` and `npm run build` there to rebuild `game.js`. Charge times, pull and push strength are in `TUNE` in `src/powers.js`.
+
 # gorski
+
+The gorilla game that used to be the front page is now at https://vaultkiller2013-jpg.github.io/gorski/gorski.html
 
 A small VR game where you play a gorilla with no legs and get around by pushing off the ground with your arms.
 
-**Play:** https://vaultkiller2013-jpg.github.io/gorski/
+**Play:** https://vaultkiller2013-jpg.github.io/gorski/gorski.html
 
 On a Quest, open that link in the headset's own browser and press **Play in VR**. On a computer or phone the same page has a third-person view, with a list of places to jump to.
 

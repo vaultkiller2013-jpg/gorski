@@ -1,0 +1,111 @@
+import * as THREE from 'three';
+import { world, GLOW_GLSL, NOISE_GLSL, HALF, rand, SUN } from './shared.js';
+
+export function buildWorld(scene) {
+  // Sky: gradient, sun and slow painted clouds.
+  const sky = new THREE.Mesh(new THREE.SphereGeometry(400, 32, 20), new THREE.ShaderMaterial({
+    side: THREE.BackSide, depthWrite: false, uniforms: { uTime: world.uTime, uSun: { value: SUN } },
+    vertexShader: `varying vec3 vD; void main(){ vD=position; gl_Position=projectionMatrix*modelViewMatrix*vec4(position,1.); }`,
+    fragmentShader: `varying vec3 vD; uniform float uTime; uniform vec3 uSun; ${NOISE_GLSL}
+    void main(){ vec3 d=normalize(vD); float h=d.y;
+      vec3 c=mix(vec3(.62,.82,.95),vec3(.09,.30,.68),smoothstep(-.02,.65,h));
+      c=mix(c,vec3(.40,.60,.80),smoothstep(0.,-.5,h));
+      float s=max(dot(d,uSun),0.); c+=vec3(1.,.85,.6)*(pow(s,350.)*2.+pow(s,10.)*.16);
+      vec3 p=vec3(d.xz/(max(h,0.)+.22)*1.5,uTime*.012)+vec3(37.3,51.7,9.);
+      float n=n3(p*1.2+vec3(uTime*.01,0.,0.))*.6+n3(p*3.)*.28+n3(p*7.)*.12;
+      float m=smoothstep(.52,.62,n)*smoothstep(.02,.16,h);
+      c=mix(c,mix(vec3(.75,.84,.94),vec3(1.),smoothstep(.55,.72,n)),m*.85);
+      gl_FragColor=vec4(c,1.);
+      #include <colorspace_fragment>
+    }` }));
+  sky.renderOrder = -10; sky.frustumCulled = false; scene.add(sky);
+
+  // Ground slab with a painted grass top.
+  const cv = document.createElement('canvas'); cv.width = cv.height = 512;
+  const g = cv.getContext('2d'); g.fillStyle = '#4b9a35'; g.fillRect(0, 0, 512, 512);
+  for (let i = 0; i < 9000; i++) {
+    g.fillStyle = `hsla(${rand(88, 122)},${rand(42, 62)}%,${rand(24, 46)}%,.35)`;
+    const r = rand(1, 7), x = rand(512), y = rand(512);
+    for (const ox of [-512, 0, 512]) for (const oy of [-512, 0, 512]) {
+      if (x + ox < -8 || x + ox > 520 || y + oy < -8 || y + oy > 520) continue;
+      g.beginPath(); g.ellipse(x + ox, y + oy, r, r * .5, i, 0, 7); g.fill();
+    }
+  }
+  const tex = new THREE.CanvasTexture(cv); tex.colorSpace = THREE.SRGBColorSpace;
+  tex.wrapS = tex.wrapT = THREE.RepeatWrapping; tex.anisotropy = 8;
+  const blobs = { value: [0, 1, 2].map(() => new THREE.Vector4(0, 0, 0, 0)) }; // xz, radius, darkness
+  const top = new THREE.Mesh(new THREE.PlaneGeometry(HALF * 2, HALF * 2).rotateX(-Math.PI / 2), new THREE.ShaderMaterial({
+    uniforms: { ...world, map: { value: tex }, uB: blobs },
+    vertexShader: `varying vec3 vW; void main(){ vW=(modelMatrix*vec4(position,1.)).xyz; gl_Position=projectionMatrix*viewMatrix*vec4(vW,1.); }`,
+    fragmentShader: `varying vec3 vW; uniform sampler2D map; uniform vec4 uB[3]; uniform vec4 uS; uniform float uSA; ${GLOW_GLSL}
+    void main(){ vec3 c=texture2D(map,vW.xz*.22).rgb*.8+texture2D(map,vW.zx*.037).rgb*.3;
+      for(int i=0;i<3;i++) c*=1.-uB[i].w*(1.-smoothstep(.15,1.,length(vW.xz-uB[i].xy)/max(uB[i].z,.01)));
+      c+=(c*2.+.05)*energyLight(vW,vec3(0.,1.,0.));
+      c*=1.+uSA*.7*exp(-pow((length(vW-uS.xyz)-uS.w)*2.2,2.));
+      gl_FragColor=vec4(c,1.);
+      #include <colorspace_fragment>
+    }` }));
+  scene.add(top);
+  const dirt = new THREE.Mesh(new THREE.BoxGeometry(HALF * 2, 1.6, HALF * 2), new THREE.MeshBasicMaterial({ color: 0x6b4a2f }));
+  dirt.position.y = -.81; scene.add(dirt);
+
+  // Grass: one draw call. Blades sway in wind, bend toward Blue, flatten away from Red.
+  const blade = [], idx = [];
+  for (let b = 0; b < 4; b++) {
+    const a = b * 1.7 + .3, ox = Math.cos(b * 2.4) * .07, oz = Math.sin(b * 2.4) * .07, s = blade.length / 3;
+    const cx = Math.cos(a) * .013, cz = Math.sin(a) * .013;
+    blade.push(ox - cx, 0, oz - cz, ox + cx, 0, oz + cz, ox - cx * .75, .55, oz - cz * .75, ox + cx * .75, .55, oz + cz * .75, ox, 1, oz);
+    idx.push(s, s + 1, s + 2, s + 1, s + 3, s + 2, s + 2, s + 3, s + 4);
+  }
+  const N = 10000, geo = new THREE.InstancedBufferGeometry(), off = new Float32Array(N * 4);
+  geo.setAttribute('position', new THREE.Float32BufferAttribute(blade, 3)); geo.setIndex(idx);
+  for (let i = 0; i < N; i++) off.set([rand(-HALF + .1, HALF - .1), rand(-HALF + .1, HALF - .1), rand(6.28), rand(.07, .17)], i * 4);
+  geo.setAttribute('inst', new THREE.InstancedBufferAttribute(off, 4)); geo.instanceCount = N;
+  const grass = new THREE.Mesh(geo, new THREE.ShaderMaterial({
+    side: THREE.DoubleSide, uniforms: { ...world, uB: blobs },
+    vertexShader: `attribute vec4 inst; uniform float uTime,uSA; uniform vec4 uF[4],uS; uniform vec4 uB[3];
+    varying vec3 vC; ${GLOW_GLSL}
+    void main(){ float s=sin(inst.z),c=cos(inst.z); float k=position.y;
+      vec3 p=vec3(position.x*c-position.z*s,k*inst.w,position.x*s+position.z*c); vec3 root=vec3(inst.x,0.,inst.y);
+      vec2 wind=vec2(sin(uTime*1.6+root.x*.5+root.z*.35),cos(uTime*1.3+root.z*.6))*.22+sin(uTime*4.+inst.z*5.)*.06+.12;
+      vec2 bend=wind;
+      for(int i=0;i<4;i++){ vec3 d=uF[i].xyz-root; float l=length(d);
+        float fl=uF[i].w*exp(-l*.55); bend+=normalize(d.xz+.0001)*fl*(1.+.35*sin(uTime*26.+l*7.+inst.z)); }
+      vec3 ds=root-uS.xyz; float ls=length(ds); bend+=normalize(ds.xz+.0001)*uSA*3.*exp(-pow((ls-uS.w)*1.3,2.));
+      float m=length(bend); bend*=min(1.,1.5/max(m,.001)); m=min(m,1.5);
+      p.xz+=bend*k*k*inst.w; p.y*=1.-.28*m*k;
+      vec3 w=root+p;
+      vec3 col=mix(vec3(.035,.17,.025),vec3(.30,.60,.10),k)*(.8+.4*fract(inst.z*7.3));
+      for(int i=0;i<3;i++) col*=1.-uB[i].w*.8*(1.-smoothstep(.15,1.,length(root.xz-uB[i].xy)/max(uB[i].z,.01)));
+      vC=col+(col*2.5+.04)*energyLight(w,vec3(0.,1.,0.))*(.4+k);
+      gl_Position=projectionMatrix*viewMatrix*vec4(w,1.); }`,
+    fragmentShader: `varying vec3 vC; void main(){ gl_FragColor=vec4(vC,1.);
+      #include <colorspace_fragment>
+    }` }));
+  grass.frustumCulled = false; scene.add(grass);
+  return { blobs: blobs.value };
+}
+
+export function buildSign(scene) {
+  const c = document.createElement('canvas'); c.width = 1024; c.height = 768; const g = c.getContext('2d');
+  g.fillStyle = '#17202b'; g.fillRect(0, 0, 1024, 768);
+  g.strokeStyle = '#d8b46a'; g.lineWidth = 10; g.strokeRect(14, 14, 996, 740);
+  const t = (s, y, col = '#eef3f7', f = '38px sans-serif', x = 60) => { g.fillStyle = col; g.font = f; g.fillText(s, x, y); };
+  t('Hands', 92, '#d8b46a', 'bold 50px sans-serif');
+  t('Hold grip (back button)', 150); t('point', 150, '#fff', 'bold 38px sans-serif', 640);
+  t('Hold trigger', 204); t('two fingers up', 204, '#fff', 'bold 38px sans-serif', 640);
+  t('Hold both', 258); t('fist', 258, '#fff', 'bold 38px sans-serif', 640);
+  t('Lapis Blue: pulls', 348, '#58b4ff', 'bold 50px sans-serif');
+  t('Bring your hands together and circle them.', 404); t('Grab it with grip, throw, and let go.', 456);
+  t('Reversal Red: repels', 546, '#ff6a5c', 'bold 50px sans-serif');
+  t('Hold two fingers up until it bursts.', 602); t('It also blasts Blue away.', 654);
+  t('Left stick: move    Right stick: turn', 716, '#a9b7c4', '34px sans-serif');
+  const tx = new THREE.CanvasTexture(c); tx.colorSpace = THREE.SRGBColorSpace; tx.anisotropy = 4;
+  const s = new THREE.Group();
+  const m = new THREE.Mesh(new THREE.PlaneGeometry(1.6, 1.2), new THREE.MeshBasicMaterial({ map: tx }));
+  const wood = new THREE.MeshBasicMaterial({ color: 0x5a3d25 });
+  const back = new THREE.Mesh(new THREE.BoxGeometry(1.66, 1.26, .04), wood); back.position.z = -.025;
+  m.position.y = back.position.y = 1.4; s.add(m, back);
+  for (const x of [-.65, .65]) { const p = new THREE.Mesh(new THREE.BoxGeometry(.07, .9, .07), wood); p.position.set(x, .4, -.03); s.add(p); }
+  s.position.set(2.6, 0, 1.9); s.rotation.y = -.75; scene.add(s); return s;
+}

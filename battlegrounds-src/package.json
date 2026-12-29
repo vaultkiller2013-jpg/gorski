@@ -1,0 +1,6 @@
+{
+  "private": true,
+  "scripts": { "build": "esbuild src/main.js --bundle --minify --format=esm --outfile=../game.js" },
+  "dependencies": { "three": "0.188.0" },
+  "devDependencies": { "esbuild": "0.28.2" }
+}

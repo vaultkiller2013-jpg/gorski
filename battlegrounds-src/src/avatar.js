@@ -1,0 +1,301 @@
+import * as THREE from 'three';
+import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
+import { world, GLOW_GLSL, SUN, V3, Q4, clamp, lerp, smooth, damp } from './shared.js';
+
+const EYE = new V3(0, 1.735, -0.125);          // between the eyes, in model space (faces -Z)
+const PALM = 0.085;                            // wrist to palm centre, metres
+const MIRROR_X = -4.5;                         // mirror plane, along the left of the field
+
+// ---- materials -------------------------------------------------------------
+const VERT = /* glsl */`
+#include <common>
+#include <skinning_pars_vertex>
+uniform float uTime,uMirrorX,uFlutter,uLift; uniform vec3 uSwing; uniform vec4 uF[4];
+attribute float cloth; attribute vec3 soft; varying vec2 vUv; varying vec3 vN,vW;
+void main(){
+  #include <beginnormal_vertex>
+  #include <skinbase_vertex>
+  #include <skinnormal_vertex>
+  vec3 n=normalize(objectNormal);
+  mat4 sm=boneMatX*skinWeight.x+boneMatY*skinWeight.y+boneMatZ*skinWeight.z+boneMatW*skinWeight.w;
+  vec3 sn=(sm*bindMatrix*vec4(soft,0.)).xyz; // shared across seams so cloth never tears
+  vec4 sv=bindMatrix*vec4(position,1.);
+  vec3 w=(boneMatX*sv*skinWeight.x+boneMatY*sv*skinWeight.y+boneMatZ*sv*skinWeight.z+boneMatW*sv*skinWeight.w).xyz;
+  // Cloth: folds ripple, the hem lags behind the body, energy blows it about.
+  float k=cloth;
+  float r=sin(position.y*24.+position.x*17.+uTime*3.1)*.5+sin(position.z*31.-position.y*13.-uTime*(4.3+uFlutter*16.))*.5;
+  w+=sn*r*k*(.007+uFlutter*.022)+uSwing*k;
+  w.y+=uLift*k*(.05+.035*sin(uTime*21.+position.x*25.+position.z*19.));
+  w+=sn*k*uLift*.05;
+  for(int i=0;i<4;i++){ vec3 d=uF[i].xyz-w; float l=length(d);
+    w+=d/max(l,.05)*clamp(uF[i].w*exp(-l*.9)*.09,-.09,.09)*k*(.75+.25*sin(uTime*24.+l*20.)); }
+  vW=w; vN=n; vUv=uv;
+  if(uMirrorX>-90.){ w.x=2.*uMirrorX-w.x; }
+  gl_Position=projectionMatrix*viewMatrix*vec4(w,1.);
+}`;
+const FRAG = /* glsl */`
+uniform sampler2D map,shade; uniform vec3 uSun,uCam,uAura; uniform float uMirrorX; varying vec2 vUv; varying vec3 vN,vW; ${GLOW_GLSL}
+void main(){
+  vec3 n=normalize(vN); vec3 cam=uCam; if(uMirrorX>-90.) cam.x=2.*uMirrorX-cam.x;
+  vec3 v=normalize(cam-vW); if(dot(n,v)<0.) n=-n;
+  float l=smoothstep(.02,.12,dot(n,uSun));
+  vec3 c=mix(texture2D(shade,vUv).rgb*vec3(.86,.9,1.05),texture2D(map,vUv).rgb,l);
+  float rim=pow(1.-max(dot(n,v),0.),3.);
+  c+=vec3(.55,.7,.9)*rim*.16*(.4+l);
+  vec3 e=energyLight(vW,n); c+=(c*1.6+.09)*e+e*rim*.5+uAura*rim;
+  gl_FragColor=vec4(c,1.);
+  #include <colorspace_fragment>
+}`;
+
+// Cloth looseness from where a vertex sits on the unposed body.
+function clothWeight(name, x, y, z) {
+  const ax = Math.abs(x);
+  if (/Top/.test(name)) {
+    const hem = ax < .3 ? smooth(1.16, .92, y) * .95 : 0;
+    const arm = ax > .2 && ax < .55 ? Math.sin(clamp((ax - .2) / .32) * Math.PI) * .4 : 0;
+    const body = ax < .25 && y > 1.1 && y < 1.42 ? .2 : 0;
+    return Math.max(hem, arm, body);
+  }
+  if (/Bottom/.test(name)) return .75 * smooth(.95, .5, y) * smooth(.03, .2, y);
+  if (/Hair/.test(name)) return .55 * smooth(.09, .2, Math.hypot(x, y - 1.72, z));
+  return 0;
+}
+
+function softNormals(g) {
+  const p = g.attributes.position, n = g.attributes.normal, sum = new Map(), out = new Float32Array(p.count * 3);
+  const key = (i) => `${Math.round(p.getX(i) * 2e3)},${Math.round(p.getY(i) * 2e3)},${Math.round(p.getZ(i) * 2e3)}`;
+  for (let i = 0; i < p.count; i++) { const k = key(i), v = sum.get(k) || new V3(); v.x += n.getX(i); v.y += n.getY(i); v.z += n.getZ(i); sum.set(k, v); }
+  for (let i = 0; i < p.count; i++) { const v = sum.get(key(i)), l = v.length() || 1; out.set(l < .05 ? [0, 0, 0] : [v.x / l, v.y / l, v.z / l], i * 3); }
+  return new THREE.BufferAttribute(out, 3);
+}
+
+// ---- finger poses: [base curl, tip curl, spread] per finger, thumb = [fold, bend] --------------
+const POSES = {
+  open:  { t: [.05, .1], f: [[.22, .30, .05], [.28, .34, 0], [.34, .40, -.04], [.38, .46, -.10]] },
+  point: { t: [.28, .95], f: [[-.13, -.12, 0], [1.42, 1.65, 0], [1.46, 1.65, 0], [1.46, 1.6, 0]] },
+  two:   { t: [.28, 1.0], f: [[-.13, -.13, -.03], [-.14, -.13, .03], [1.46, 1.65, 0], [1.46, 1.6, 0]] },
+  fist:  { t: [.3, .9], f: [[1.36, 1.7, 0], [1.42, 1.7, 0], [1.46, 1.65, 0], [1.46, 1.6, 0]] },
+  grab:  { t: [-.1, .25], f: [[.42, .55, .12], [.46, .6, .02], [.5, .62, -.08], [.55, .66, -.18]] },
+  cup:   { t: [-.05, .2], f: [[.18, .3, .12], [.22, .34, .03], [.28, .38, -.07], [.34, .42, -.18]] },
+};
+
+const _m = new THREE.Matrix4(), _m2 = new THREE.Matrix4();
+const _a = new V3(), _b = new V3(), _c = new V3(), _d = new V3(), _e = new V3(), _q = new Q4(), _q2 = new Q4();
+// Rotation whose X axis is `dir` and whose Y axis leans toward `hint`.
+function basis(dir, hint, out) {
+  _a.copy(dir).normalize(); _c.crossVectors(_a, hint).normalize(); _b.crossVectors(_c, _a);
+  return out.setFromRotationMatrix(_m2.makeBasis(_a, _b, _c));
+}
+
+export class Avatar {
+  static async load(scene) {
+    const tl = new THREE.TextureLoader();
+    const shadeTex = (k) => tl.loadAsync(`assets/shade_${k}.png`).then((t) => { t.flipY = false; t.colorSpace = THREE.SRGBColorSpace; return t; });
+    const [gltf, A, B, H, T] = await Promise.all([new GLTFLoader().loadAsync('assets/gojo.glb'), ...['Accessory', 'Bottom', 'Hair', 'Top'].map(shadeTex)]);
+    return new Avatar(scene, gltf.scene, { Accessory: A, Bottom: B, Hair: H, Top: T });
+  }
+
+  constructor(scene, root, shades) {
+    this.root = root; scene.add(root); root.updateMatrixWorld(true);
+    this.bones = {}; this.rest = {}; this.head = []; this.mirror = [];
+    this.uni = { uSwing: { value: new V3() }, uFlutter: { value: 0 }, uLift: { value: 0 }, uCam: { value: new V3() }, uAura: { value: new V3() }, uSun: { value: SUN } };
+    const meshes = [];
+    root.traverse((o) => {
+      if (o.isBone) { this.bones[o.name] = o; this.rest[o.name] = { p: o.getWorldPosition(new V3()), q: o.getWorldQuaternion(new Q4()), l: o.quaternion.clone() }; }
+      if (o.isSkinnedMesh) meshes.push(o);
+    });
+    for (const m of meshes) {
+      const src = m.material, kind = Object.keys(shades).find((k) => src.name.includes(k));
+      const p = m.geometry.attributes.position, w = new Float32Array(p.count);
+      for (let i = 0; i < p.count; i++) w[i] = /Shoe/.test(m.name + m.parent.name) ? 0 : clothWeight(src.name, p.getX(i), p.getY(i), p.getZ(i));
+      m.geometry.setAttribute('cloth', new THREE.BufferAttribute(w, 1));
+      m.geometry.setAttribute('soft', softNormals(m.geometry));
+      const make = (mirrorX, extra) => new THREE.ShaderMaterial({
+        vertexShader: VERT, fragmentShader: FRAG, side: THREE.DoubleSide, ...extra,
+        uniforms: { ...world, ...this.uni, map: { value: src.map }, shade: { value: shades[kind] }, uMirrorX: { value: mirrorX } },
+      });
+      m.material = make(-100); m.frustumCulled = false;
+      if (/Accessory|Hair/.test(src.name)) this.head.push(m);
+      const r = new THREE.SkinnedMesh(m.geometry, make(MIRROR_X, { stencilWrite: true, stencilRef: 1, stencilFunc: THREE.EqualStencilFunc }));
+      r.bind(m.skeleton, m.bindMatrix); r.frustumCulled = false; r.renderOrder = 6; r.matrixAutoUpdate = false;
+      scene.add(r); this.mirror.push(r);
+    }
+    this._buildMirror(scene);
+    this.scale = 1; this.yaw = 0; this.hips = new V3(); this.lastHips = null; this.vel = new V3();
+    this.swing = new V3(); this.swingV = new V3(); this.time = 0;
+    this.feet = ['Left', 'Right'].map((s) => ({ pos: this.rest[`bone_${s}Ankle`].p.clone(), yaw: 0, t: 1, from: new V3(), fromYaw: 0, dur: .22 }));
+    this.fingers = [0, 1].map(() => Array.from({ length: 14 }, () => ({ x: 0, v: 0 })));
+    this.palm = [new V3(), new V3()]; this.tip = [new V3(), new V3()]; this.fdir = [new V3(), new V3()];
+    this._handBasis();
+  }
+
+  _buildMirror(scene) {
+    const w = 2.4, h = 2.5, g = new THREE.Group(); g.position.set(MIRROR_X, h / 2 + .05, 2.2); g.rotation.y = Math.PI / 2;
+    const mask = new THREE.Mesh(new THREE.PlaneGeometry(w, h), new THREE.MeshBasicMaterial({ colorWrite: false, depthWrite: false, stencilWrite: true, stencilRef: 1, stencilZPass: THREE.ReplaceStencilOp }));
+    mask.renderOrder = 5;
+    const sheen = new THREE.Mesh(new THREE.PlaneGeometry(w, h), new THREE.MeshBasicMaterial({ color: 0xbfe4ff, transparent: true, opacity: .1, depthWrite: false }));
+    sheen.renderOrder = 8; sheen.position.z = .005; g.add(mask, sheen);
+    const mat = new THREE.MeshBasicMaterial({ color: 0xc9a25a });
+    for (const [sx, sy, x, y] of [[w + .2, .1, 0, h / 2 + .05], [w + .2, .1, 0, -h / 2 - .05], [.1, h, -w / 2 - .05, 0], [.1, h, w / 2 + .05, 0]]) {
+      const b = new THREE.Mesh(new THREE.BoxGeometry(sx, sy, .08), mat); b.position.set(x, y, 0); g.add(b);
+    }
+    scene.add(g);
+  }
+
+  _handBasis() {
+    this.hand = ['Left', 'Right'].map((s, i) => {
+      const R = (n) => this.rest[`bone_${s}${n}`].p, F = (n) => this.rest[`bone_${s}_Finger${n}`];
+      const f = F('21').p.clone().sub(R('Hand')).normalize();
+      const t = F('11').p.clone().sub(F('41').p).normalize();          // little -> index = thumb side
+      t.addScaledVector(f, -t.dot(f)).normalize();
+      const palm = i === 0 ? new V3().crossVectors(f, t) : new V3().crossVectors(t, f); // out of the palm
+      const inv = basis(f, t, new Q4()).invert();
+      const curl = new V3().crossVectors(f, palm).normalize();         // + folds fingers into the palm
+      const local = (n, ax) => ax.clone().applyQuaternion(F(n).q.clone().invert()).normalize();
+      const tdir = F('02').p.clone().sub(F('01').p).normalize();
+      const fold = new V3().crossVectors(tdir, palm.clone().addScaledVector(t, -.75).addScaledVector(f, .35).normalize()).normalize();
+      const fr = [1, 2, 3, 4].map((k) => ({ a: `bone_${s}_Finger${k}1`, b: `bone_${s}_Finger${k}2`, ca: local(k + '1', curl), cb: local(k + '2', curl), sp: local(k + '1', palm.clone().multiplyScalar(i === 0 ? 1 : -1)) }));
+      return { s, f, t, palm, inv, fr, th: { a: `bone_${s}_Finger01`, b: `bone_${s}_Finger02`, ca: local('01', fold), cb: local('02', new V3().crossVectors(palm, t.clone().negate()).addScaledVector(fold, .45).normalize()) } };
+    });
+  }
+
+  // Fit Gojo's height to the player's real eye height.
+  fit(eyeHeight) { this.scale = clamp(eyeHeight / EYE.y, .62, 1.2); this.root.scale.setScalar(this.scale); }
+
+  setWorld(name, q, p) {
+    const b = this.bones[name];
+    if (p) b.position.copy(b.parent.worldToLocal(_e.copy(p)));
+    b.quaternion.copy(b.parent.getWorldQuaternion(_q2).invert().multiply(q)); b.updateMatrixWorld(true);
+  }
+
+  limb(upper, lower, end, target, hint, restHint, bodyQ, twistQ) {
+    const R = this.rest, s = this.scale, U = R[upper].p, L = R[lower].p, E = R[end].p;
+    const from = this.bones[upper].getWorldPosition(new V3());
+    const l1 = U.distanceTo(L) * s, l2 = L.distanceTo(E) * s;
+    const dir = target.clone().sub(from), dist = dir.length() || .001; dir.divideScalar(dist);
+    const d = clamp(dist, Math.abs(l1 - l2) + .01, (l1 + l2) * .999);
+    const cos = clamp((l1 * l1 + d * d - l2 * l2) / (2 * l1 * d), -1, 1);
+    const side = hint.clone().addScaledVector(dir, -hint.dot(dir)).normalize();
+    const elbow = from.clone().addScaledVector(dir, cos * l1).addScaledVector(side, Math.sqrt(1 - cos * cos) * l1);
+    const reach = from.clone().addScaledVector(dir, d);
+    const d1 = elbow.clone().sub(from), d2 = reach.sub(elbow);
+    // Both segments bend in one plane, so share its normal instead of the hint.
+    const nrm = new V3().crossVectors(dir, side), restDir = E.clone().sub(U).normalize();
+    const restN = new V3().crossVectors(restDir, restHint).normalize();
+    const turn = (rd, cd) => basis(cd, new V3().crossVectors(nrm, cd), new Q4()).multiply(basis(rd, new V3().crossVectors(restN, rd), new Q4()).invert());
+    const q1 = turn(L.clone().sub(U), d1), rd2 = E.clone().sub(L), q2 = turn(rd2, d2);
+    this.setWorld(upper, q1.clone().multiply(R[upper].q));
+    if (twistQ) { // let the forearm share half the wrist's roll so the sleeve doesn't wring
+      const rel = twistQ.clone().multiply(q2.clone().invert()); if (rel.w < 0) rel.set(-rel.x, -rel.y, -rel.z, -rel.w);
+      const ax = d2.clone().normalize(), ang = 2 * Math.atan2(rel.x * ax.x + rel.y * ax.y + rel.z * ax.z, rel.w);
+      q2.premultiply(_q.setFromAxisAngle(ax, clamp(ang, -2.4, 2.4) * .5));
+    }
+    this.setWorld(lower, q2.clone().multiply(R[lower].q));
+  }
+
+  poseFingers(i, h, dt) {
+    const P = POSES[h.pose] || POSES.open, H = this.hand[i], S = this.fingers[i], charge = h.charge || 0;
+    const T = [...P.t, ...P.f.flat()];
+    for (let k = 0; k < 14; k++) {
+      const s = S[k], finger = k < 2 ? 0 : 1 + Math.floor((k - 2) / 3);
+      let goal = T[k];
+      goal += Math.sin(this.time * 1.3 + k * 1.9 + i * 2) * .022;                              // living hand
+      if (charge > 0) goal += Math.sin(this.time * 47 + k * 2.3) * .035 * charge * charge;     // strain
+      if (h.pose === 'cup') goal += Math.sin(this.time * 7 - finger * .9) * .10 * (k % 3 === 2 ? 1 : .4); // rolling fingers
+      const freq = 26 - finger * 3.2, st = Math.min(dt, 1 / 45);                               // little finger trails the index
+      s.v += ((goal - s.x) * freq * freq - s.v * 1.5 * freq) * st; s.x += s.v * st;
+    }
+    const set = (n, q) => this.bones[n].quaternion.copy(this.rest[n].l).multiply(q);
+    set(H.th.a, _q.setFromAxisAngle(H.th.ca, S[0].x)); set(H.th.b, _q.setFromAxisAngle(H.th.cb, S[1].x));
+    H.fr.forEach((f, k) => {
+      const o = 2 + k * 3;
+      set(f.a, _q.setFromAxisAngle(f.sp, S[o + 2].x).multiply(_q2.setFromAxisAngle(f.ca, S[o].x)));
+      set(f.b, _q.setFromAxisAngle(f.cb, S[o + 1].x));
+    });
+    this.bones[`bone_${H.s}Hand`].updateMatrixWorld(true);
+  }
+
+  // pose: { head:{p,q}, hands:[{p,q,pose,charge}], } in world space; fx: { lift, flutter, aura }
+  update(dt, pose, fx, camPos) {
+    this.time += dt; const s = this.scale, { head } = pose;
+    const fwd = new V3(0, 0, -1).applyQuaternion(head.q), pitch = Math.asin(clamp(fwd.y, -1, 1));
+    if (Math.abs(fwd.y) > .9) fwd.set(0, Math.sign(fwd.y) * -1, 0).applyQuaternion(head.q).setY(0);
+    const hy = Math.atan2(-fwd.x, -fwd.z), wrap = (a) => Math.atan2(Math.sin(a), Math.cos(a));
+    const diff = wrap(hy - this.yaw); if (Math.abs(diff) > 1.6) this.yaw += diff - Math.sign(diff) * 1.6;
+    this.yaw += wrap(hy - this.yaw) * damp(3 + Math.abs(diff) * 5, dt);
+    const Qb = new Q4().setFromAxisAngle(new V3(0, 1, 0), this.yaw);
+
+    // Spine hangs from the neck, so the body always lines up with the headset.
+    const neckR = this.rest.bone_Neck.p, hipR = this.rest.bone_Hips.p;
+    const headQ = head.q.clone();
+    const neck = neckR.clone().sub(EYE).multiplyScalar(s).applyQuaternion(headQ).add(head.p);
+    const crouch = clamp(1 - neck.y / (neckR.y * s), 0, .8);
+    const lean = clamp(crouch * 1.5 + Math.max(0, -pitch - .5) * .25, 0, 1.1) + Math.sin(this.time * 1.7) * .006;
+    const Qs = Qb.clone().multiply(new Q4().setFromAxisAngle(new V3(1, 0, 0), -lean));
+    const Qc = Qs.clone().multiply(new Q4().setFromAxisAngle(new V3(0, 1, 0), clamp(wrap(hy - this.yaw), -.6, .6) * .4));
+    this.hips.copy(neck).sub(neckR.clone().sub(hipR).multiplyScalar(s).applyQuaternion(Qs));
+    if (this.lastHips) this.vel.lerp(_d.copy(this.hips).sub(this.lastHips).divideScalar(Math.max(dt, .001)).clampLength(0, 8), damp(12, dt)); else this.lastHips = new V3();
+    if (this.lastHips.distanceTo(this.hips) > 1.2) { this.feet.forEach((f) => { f.t = 1; f.pos.copy(this.hips); }); this.vel.set(0, 0, 0); }
+    this.lastHips.copy(this.hips);
+    this.setWorld('bone_Hips', Qb.clone().multiply(new Q4().setFromAxisAngle(new V3(1, 0, 0), -lean * .5)).multiply(this.rest.bone_Hips.q), this.hips);
+    const spineP = this.rest.bone_Spine.p.clone().sub(hipR).multiplyScalar(s).applyQuaternion(Qs).add(this.hips);
+    this.setWorld('bone_Spine', Qs.clone().multiply(this.rest.bone_Spine.q), spineP);
+    this.setWorld('bone_Spine1', Qc.clone().multiply(this.rest.bone_Spine1.q));
+    this.setWorld('bone_Neck', Qc.clone().slerp(headQ, .5).multiply(this.rest.bone_Neck.q), neck);
+    this.setWorld('bone_Head', headQ.clone().multiply(this.rest.bone_Head.q));
+
+    // Arms: hands land exactly on the controllers.
+    pose.hands.forEach((h, i) => {
+      const H = this.hand[i], side = i === 0 ? -1 : 1;
+      const f = new V3(0, -1, 0).applyQuaternion(h.q), t = new V3(0, 0, -1).applyQuaternion(h.q);
+      const shake = (h.charge || 0) ** 2 * .0035;
+      const grip = h.p.clone().add(_d.set(Math.sin(this.time * 71), Math.sin(this.time * 83), Math.sin(this.time * 67)).multiplyScalar(shake));
+      const wrist = grip.addScaledVector(f, -PALM * s), Qh = basis(f, t, new Q4()).multiply(H.inv);
+      // Raise the shoulder a little when reaching up.
+      const sh = this.rest[`bone_${H.s}Arm`].p.clone().sub(neckR).multiplyScalar(s).applyQuaternion(Qc).add(neck);
+      const up = clamp((wrist.y - sh.y) / (.5 * s) + .2, 0, 1), roll = new Q4().setFromAxisAngle(new V3(0, 0, 1), side * up * .32);
+      this.setWorld(`bone_${H.s}Clav`, Qc.clone().multiply(roll).multiply(this.rest[`bone_${H.s}Clav`].q));
+      const hint = new V3(side * .45, -.75, .55).applyQuaternion(Qc);
+      this.limb(`bone_${H.s}Arm`, `bone_${H.s}ForeArm`, `bone_${H.s}Hand`, wrist, hint, new V3(0, 0, 1), Qc, Qh);
+      this.setWorld(`bone_${H.s}Hand`, Qh.clone().multiply(this.rest[`bone_${H.s}Hand`].q), wrist);
+      this.poseFingers(i, h, dt);
+      const palm = i === 0 ? 1 : -1;
+      this.palm[i].set(palm * .075, -.02, 0).multiplyScalar(s).applyQuaternion(h.q).add(h.p);
+      this.fdir[i].copy(f);
+      // between the index and middle fingertips
+      const B = (n) => this.bones[`bone_${H.s}_Finger${n}`], base = B('11').getWorldPosition(_d).add(B('21').getWorldPosition(_e)).multiplyScalar(.5).clone();
+      this.tip[i].copy(B('12').getWorldPosition(_d)).add(B('22').getWorldPosition(_e)).multiplyScalar(.5); this.tip[i].addScaledVector(base.sub(this.tip[i]), -1.15);
+    });
+
+    // Legs: planted feet that take real steps.
+    const speed = Math.hypot(this.vel.x, this.vel.z);
+    this.feet.forEach((ft, i) => {
+      const S = i === 0 ? 'Left' : 'Right', side = i === 0 ? -1 : 1, ankR = this.rest[`bone_${S}Ankle`].p;
+      const home = new V3(ankR.x * .92, 0, ankR.z * .5).multiplyScalar(s).applyQuaternion(Qb).add(_d.set(this.hips.x, 0, this.hips.z));
+      home.x += this.vel.x * .13; home.z += this.vel.z * .13;
+      const other = this.feet[1 - i], far = Math.hypot(home.x - ft.pos.x, home.z - ft.pos.z), twist = Math.abs(wrap(this.yaw - ft.yaw));
+      if (ft.t >= 1 && other.t >= .5 && (far > lerp(.16, .3, clamp(speed / 3)) || twist > .6)) { ft.t = 0; ft.from.copy(ft.pos); ft.fromYaw = ft.yaw; ft.dur = lerp(.3, .17, clamp(speed / 3)); }
+      let arc = 0;
+      if (ft.t < 1) {
+        ft.t = Math.min(1, ft.t + dt / ft.dur); const e = smooth(0, 1, ft.t);
+        ft.pos.lerpVectors(ft.from, home, e); ft.yaw = ft.fromYaw + wrap(this.yaw - ft.fromYaw) * e; arc = Math.sin(ft.t * Math.PI);
+      }
+      const Qf = new Q4().setFromAxisAngle(new V3(0, 1, 0), ft.yaw - side * .12);
+      const Qa = Qf.clone().multiply(new Q4().setFromAxisAngle(new V3(1, 0, 0), -arc * .35));
+      const ank = new V3(ft.pos.x, (ankR.y + arc * .11) * s, ft.pos.z);
+      this.limb(`bone_${S}LegUpper`, `bone_${S}Leg`, `bone_${S}Ankle`, ank, new V3(side * .18, 0, -1).applyQuaternion(Qb), new V3(0, 0, -1), Qb);
+      this.setWorld(`bone_${S}Ankle`, Qa.multiply(this.rest[`bone_${S}Ankle`].q), ank);
+    });
+
+    // Cloth follows on a spring.
+    const goal = _d.copy(this.vel).multiplyScalar(-.035).clampLength(0, .1); goal.y *= .5;
+    const st = Math.min(dt, 1 / 45);
+    this.swingV.addScaledVector(_c.copy(goal).sub(this.swing), 130 * st).multiplyScalar(Math.exp(-7 * st)); this.swing.addScaledVector(this.swingV, st);
+    this.uni.uSwing.value.copy(this.swing);
+    this.uni.uFlutter.value = lerp(this.uni.uFlutter.value, clamp(fx.flutter + speed * .18), damp(6, dt));
+    this.uni.uLift.value = lerp(this.uni.uLift.value, fx.lift, damp(5, dt));
+    this.uni.uAura.value.lerp(fx.aura, damp(8, dt)); this.uni.uCam.value.copy(camPos);
+    this.root.updateMatrixWorld(true);
+  }
+  showHead(v) { for (const m of this.head) m.visible = v; }
+}

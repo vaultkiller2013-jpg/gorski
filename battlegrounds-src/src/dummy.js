@@ -1,0 +1,133 @@
+import * as THREE from 'three';
+import { world, GLOW_GLSL, SUN, HALF, V3, clamp, rand, smooth, Q4 } from './shared.js';
+
+// Straw training dummy: a small ragdoll that stands itself back up.
+const P = { head: [0, 1.66, 0], neck: [0, 1.43, 0], pel: [0, .93, 0], shL: [-.21, 1.38, 0], shR: [.21, 1.38, 0], elL: [-.46, 1.30, .02], elR: [.46, 1.30, .02],
+  haL: [-.70, 1.24, .05], haR: [.70, 1.24, .05], hiL: [-.12, .90, 0], hiR: [.12, .90, 0], knL: [-.15, .5, .03], knR: [.15, .5, .03], ftL: [-.17, .08, 0], ftR: [.17, .08, 0], bk: [0, 1.15, -.13] };
+const RAD = { head: .15, neck: .1, pel: .14, bk: .06, shL: .1, shR: .1, hiL: .1, hiR: .1 };
+const STICKS = `head-neck head-shL head-shR neck-shL neck-shR shL-shR neck-pel shL-hiL shR-hiR shL-hiR shR-hiL shL-pel shR-pel hiL-hiR hiL-pel hiR-pel
+ bk-neck bk-pel bk-shL bk-shR bk-hiL bk-hiR head-bk shL-elL elL-haL shR-elR elR-haR hiL-knL knL-ftL hiR-knR knR-ftR`.split(/\s+/);
+const LIMITS = [['head', 'pel', .55], ['hiL', 'ftL', .45], ['hiR', 'ftR', .45], ['shL', 'haL', .25], ['shR', 'haR', .25], ['knL', 'knR', .16], ['ftL', 'ftR', .18]];
+const names = Object.keys(P), at = Object.fromEntries(names.map((n, i) => [n, i]));
+
+function burlap(target) {
+  const c = document.createElement('canvas'); c.width = 256; c.height = 256; const g = c.getContext('2d');
+  g.fillStyle = '#c9a66b'; g.fillRect(0, 0, 256, 256);
+  for (let i = 0; i < 256; i += 4) { g.fillStyle = `rgba(90,60,25,${rand(.05, .22)})`; g.fillRect(0, i, 256, 1.5); g.fillStyle = `rgba(255,235,180,${rand(.03, .16)})`; g.fillRect(i, 0, 1.5, 256); }
+  if (target) { for (const [r, col] of [[60, '#b8322a'], [43, '#efe3c8'], [27, '#b8322a'], [11, '#efe3c8']]) { g.fillStyle = col; for (const x of [0, 256]) { g.beginPath(); g.ellipse(x, 112, r * .6, r * .42, 0, 0, 7); g.fill(); } } }
+  const t = new THREE.CanvasTexture(c); t.colorSpace = THREE.SRGBColorSpace; return t;
+}
+
+export class Dummy {
+  constructor(scene, home) {
+    this.home = home.clone(); this.face = 0; this.hit = { value: 0 }; this.hitC = { value: new V3(1, 1, 1) };
+    this.p = names.map((n) => new V3(...P[n]).add(home)); this.o = this.p.map((v) => v.clone()); this.f = this.p.map(() => new V3());
+    this.r = names.map((n) => RAD[n] || .065);
+    this.s = STICKS.filter(Boolean).map((k) => { const [a, b] = k.split('-').map((n) => at[n]); return [a, b, this.p[a].distanceTo(this.p[b])]; });
+    this.state = 'stand'; this.stiff = 1; this.rest = 0; this.acc = 0; this.base = home.clone(); this.center = new V3(); this.onLand = null;
+    const mat = (map, col = 0xffffff) => new THREE.ShaderMaterial({
+      uniforms: { ...world, map: { value: map }, uCol: { value: new THREE.Color(col) }, uHit: this.hit, uHitC: this.hitC, uSun: { value: SUN } },
+      vertexShader: `varying vec2 vUv; varying vec3 vN,vW; void main(){ vUv=uv; vN=normalize(mat3(modelMatrix)*normal); vW=(modelMatrix*vec4(position,1.)).xyz; gl_Position=projectionMatrix*viewMatrix*vec4(vW,1.); }`,
+      fragmentShader: `varying vec2 vUv; varying vec3 vN,vW; uniform sampler2D map; uniform vec3 uCol,uSun,uHitC; uniform float uHit; ${GLOW_GLSL}
+      void main(){ vec3 n=normalize(vN); float l=smoothstep(-.02,.1,dot(n,uSun)); vec3 c=texture2D(map,vUv).rgb*uCol*mix(vec3(.45,.48,.62),vec3(1.05),l);
+        float rim=pow(1.-max(dot(n,normalize(cameraPosition-vW)),0.),2.5);
+        c+=(c*1.8+.08)*energyLight(vW,n); c=mix(c,uHitC*1.3,clamp(uHit*(.25+rim),0.,1.)); gl_FragColor=vec4(c,1.);
+        #include <colorspace_fragment>
+      }` });
+    const cloth = mat(burlap(false)), chest = mat(burlap(true)), rope = mat(burlap(false), 0x6e4a28);
+    this.parts = [];
+    const cap = (a, b, r0, r1, m = cloth, flat = 1) => {
+      const L = this.p[at[a]].distanceTo(this.p[at[b]]), pts = [new THREE.Vector2(0, -L / 2 - r0)];
+      for (let i = 1; i <= 5; i++) { const t = i / 5 * Math.PI / 2; pts.push(new THREE.Vector2(Math.sin(t) * r0, -L / 2 - Math.cos(t) * r0)); }
+      for (let i = 0; i <= 5; i++) { const t = i / 5 * Math.PI / 2; pts.push(new THREE.Vector2(Math.cos(t) * r1, L / 2 + Math.sin(t) * r1)); }
+      const g = new THREE.Mesh(new THREE.LatheGeometry(pts, 16), m); g.scale.z = flat; g.frustumCulled = false; scene.add(g); this.parts.push([g, at[a], at[b]]);
+      for (const e of [-.5, .5]) if (r0 < .1) { const k = new THREE.Mesh(new THREE.TorusGeometry((e < 0 ? r0 : r1) * 1.02, .012, 5, 14).rotateX(Math.PI / 2), rope); k.position.y = e * L * .82; g.add(k); }
+      return g;
+    };
+    const torso = cap('pel', 'neck', .16, .19, chest, .72);
+    for (const y of [-.2, -.05]) { const k = new THREE.Mesh(new THREE.TorusGeometry(.178, .014, 6, 24).rotateX(Math.PI / 2), rope); k.position.y = y; torso.add(k); }
+    cap('shL', 'elL', .075, .065); cap('elL', 'haL', .065, .075); cap('shR', 'elR', .075, .065); cap('elR', 'haR', .065, .075);
+    cap('hiL', 'knL', .095, .075); cap('knL', 'ftL', .075, .085); cap('hiR', 'knR', .095, .075); cap('knR', 'ftR', .075, .085);
+    const head = new THREE.Mesh(new THREE.SphereGeometry(.15, 20, 16), cloth); head.scale.y = 1.12; head.frustumCulled = false; scene.add(head); this.head = head;
+    const dark = new THREE.MeshBasicMaterial({ color: 0x2b1b10 });
+    for (const x of [-.055, .055]) for (const a of [-.78, .78]) { const e = new THREE.Mesh(new THREE.BoxGeometry(.058, .012, .012), dark); e.position.set(x, .02, .137); e.rotation.z = a; head.add(e); }
+    const mouth = new THREE.Mesh(new THREE.BoxGeometry(.075, .01, .012), dark); mouth.position.set(0, -.055, .14); head.add(mouth);
+    const band = new THREE.Mesh(new THREE.TorusGeometry(.105, .016, 6, 20).rotateX(Math.PI / 2), rope); band.position.y = -.125; head.add(band);
+  }
+
+  // Continuous pull (+) or push (-), metres per second squared.
+  attract(pos, strength, reach) {
+    const d = new V3(); let most = 0;
+    this.p.forEach((p, i) => {
+      d.copy(pos).sub(p); const l = d.length(); if (l > reach) return;
+      const a = strength * (1 - l / reach) ** .6; most = Math.max(most, Math.abs(a));
+      d.divideScalar(Math.max(l, .05));
+      if (strength > 0 && l < .5) { // caught: swirl around the core
+        const v = _v.copy(p).sub(this.o[i]).multiplyScalar(120);
+        this.f[i].addScaledVector(d, a * l * 2).addScaledVector(v, -5).add(_w.set(-d.z, .15, d.x).multiplyScalar(a * .5));
+      } else this.f[i].addScaledVector(d, a);
+      if (strength > 0) this.f[i].y += 6 * (1 - l / reach);
+    });
+    if (most > 7) this.knock();
+    return most;
+  }
+  // One-off velocity change from an explosion.
+  blast(pos, power, reach, aim) {
+    const d = new V3().copy(this.center).sub(pos), l = d.length(); if (l > reach) return 0;
+    d.normalize(); const cone = aim ? .65 + .75 * Math.max(0, d.dot(aim)) : 1, J = power * cone * (1 - l / reach) ** .7;
+    if (J < 1.2) return 0; this.knock();
+    this.p.forEach((p, i) => { const k = _v.copy(p).sub(pos).normalize().lerp(d, .6).multiplyScalar(J * rand(.82, 1.18)); k.y += J * .38; this.o[i].addScaledVector(k, -1 / 120); });
+    return J;
+  }
+  flash(color, v = 1) { this.hitC.value.set(color.r ** 2, color.g ** 2, color.b ** 2); this.hit.value = Math.max(this.hit.value, v); }
+  knock() { this.state = 'down'; this.stiff = 0; this.rest = 0; }
+
+  step(h) {
+    const { p, o, f } = this, ragdoll = this.state === 'down';
+    let move = 0;
+    for (let i = 0; i < p.length; i++) {
+      const v = _v.copy(p[i]).sub(o[i]).multiplyScalar(.9985); if (v.length() > .22) v.setLength(.22);
+      o[i].copy(p[i]); p[i].add(v).addScaledVector(f[i], h * h); if (this.stiff < .5) p[i].y -= 9.8 * h * h;
+      move += v.length();
+    }
+    if (this.stiff > 0) {
+      const c = Math.cos(this.face), s = Math.sin(this.face), k = this.state === 'stand' ? .09 : this.stiff * .06;
+      names.forEach((n, i) => { const [x, y, z] = P[n]; _w.set(x * c + z * s, y, -x * s + z * c).add(this.base).sub(p[i]); p[i].addScaledVector(_w, k); o[i].addScaledVector(_w, k * .82); });
+    }
+    for (let it = 0; it < 7; it++) {
+      for (const [a, b, L] of this.s) { _w.copy(p[b]).sub(p[a]); const l = _w.length() || .001, e = (l - L) / l * .5; p[a].addScaledVector(_w, e); p[b].addScaledVector(_w, -e); }
+      for (const [a, b, L] of LIMITS) { const A = p[at[a]], B = p[at[b]]; _w.copy(B).sub(A); const l = _w.length() || .001; if (l < L) { const e = (l - L) / l * .5; A.addScaledVector(_w, e); B.addScaledVector(_w, -e); } }
+      for (let i = 0; i < p.length; i++) {
+        const r = this.r[i]; if (p[i].y < r && p[i].y > -.5 && Math.abs(p[i].x) < HALF && Math.abs(p[i].z) < HALF) {
+          const vy = o[i].y - p[i].y; if (it === 0 && vy > .03 && this.onLand) this.onLand(p[i], vy * 120);
+          p[i].y = r; if (it === 0) { o[i].y = r - Math.min(0, -vy) * -.25; o[i].x += (p[i].x - o[i].x) * .22; o[i].z += (p[i].z - o[i].z) * .22; }
+        }
+      }
+    }
+    return move / p.length / h;
+  }
+
+  update(dt, playerPos) {
+    this.acc = Math.min(this.acc + dt, .05); let sp = 0;
+    while (this.acc >= 1 / 120) { sp = this.step(1 / 120); this.acc -= 1 / 120; this._sp = sp; }
+    this.f.forEach((f) => f.set(0, 0, 0));
+    this.center.set(0, 0, 0); this.p.forEach((q) => this.center.add(q)); this.center.divideScalar(this.p.length);
+    this.hit.value *= Math.exp(-4.5 * dt);
+    if (this.state === 'down') {
+      this.rest = (this._sp || 0) < .5 ? this.rest + dt : 0;
+      if (this.rest > 1.3) { const q = this.p[at.pel]; this.state = 'rise'; this.stiff = .01;
+        this.base.set(clamp(q.x, -HALF + 1, HALF - 1), 0, clamp(q.z, -HALF + 1, HALF - 1)); this.face = Math.atan2(playerPos.x - this.base.x, playerPos.z - this.base.z); }
+    } else if (this.state === 'rise') { this.stiff = Math.min(1, this.stiff + dt * .75); if (this.stiff >= 1) this.state = 'stand'; }
+    if (this.center.y < -9 || !isFinite(this.center.y)) this.reset();
+    // draw
+    const X = new V3(), Y = new V3(), Z = new V3(), M = new THREE.Matrix4(), side = X.copy(this.p[at.shR]).sub(this.p[at.shL]).normalize().clone();
+    for (const [m, a, b] of this.parts) {
+      Y.copy(this.p[b]).sub(this.p[a]).normalize(); Z.crossVectors(side, Y); if (Z.lengthSq() < .01) Z.copy(this.p[at.neck]).sub(this.p[at.bk]);
+      Z.addScaledVector(Y, -Z.dot(Y)).normalize(); X.crossVectors(Y, Z); m.quaternion.setFromRotationMatrix(M.makeBasis(X, Y, Z)); m.position.copy(this.p[a]).add(this.p[b]).multiplyScalar(.5);
+    }
+    Y.copy(this.p[at.head]).sub(this.p[at.neck]).normalize(); Z.crossVectors(side, Y).normalize(); X.crossVectors(Y, Z);
+    this.head.quaternion.setFromRotationMatrix(M.makeBasis(X, Y, Z)); this.head.position.copy(this.p[at.head]);
+  }
+  reset() { this.base.copy(this.home); this.face = 0; names.forEach((n, i) => { this.p[i].set(...P[n]).add(this.home); this.o[i].copy(this.p[i]); }); this.state = 'stand'; this.stiff = 1; }
+}
+const _v = new V3(), _w = new V3();
