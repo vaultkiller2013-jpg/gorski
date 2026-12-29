@@ -179,6 +179,27 @@ export class Shocks {
   update(dt) { for (const s of this.pool) { if (!s.m || !s.m.visible) continue; s.t += dt; const k = s.t / s.life; if (k >= 1) { s.m.visible = false; continue; } s.u.uK.value = k; s.m.scale.setScalar(s.r0 + (s.r1 - s.r0) * (s.r1 > s.r0 ? 1 - (1 - k) ** 2.6 : k * k)); } }
 }
 
+// Marks left in the ground: long gashes from slashes, and cracked, glowing craters from the big hits. They cool, then fade.
+const MARKS = 48;
+export class Scars {
+  constructor(scene) {
+    const g = new THREE.InstancedBufferGeometry(); g.setAttribute('position', new THREE.Float32BufferAttribute([-1, 0, -1, 1, 0, -1, 1, 0, 1, -1, 0, 1], 3)); g.setIndex([0, 2, 1, 0, 3, 2]); this.g = g; this.i = 0; this.list = Array.from({ length: MARKS }, () => ({ t: 1e3 }));
+    const at = (n) => { const a = new THREE.InstancedBufferAttribute(new Float32Array(MARKS * 4), 4); a.setUsage(THREE.DynamicDrawUsage); g.setAttribute(n, a); return a; }; this.aP = at('iP'); this.aD = at('iD'); this.aC = at('iC');
+    // iP: x, z, half length, half width. iD: direction, age, kind. iC: glow colour, seed
+    this.m = new THREE.Mesh(g, new THREE.ShaderMaterial({ transparent: true, depthWrite: false, side: THREE.DoubleSide, polygonOffset: true, polygonOffsetFactor: -3, polygonOffsetUnits: -8, blending: THREE.CustomBlending, blendSrc: THREE.OneFactor, blendDst: THREE.OneMinusSrcAlphaFactor,
+      vertexShader: `attribute vec4 iP,iD,iC; varying vec2 vQ; varying vec4 vD,vC; varying float vL; void main(){ vQ=position.xz; vD=iD; vC=iC; vL=iP.z/iP.w; vec2 d=iD.xy, s=vec2(-d.y,d.x), w=iP.xy+d*position.x*iP.z+s*position.z*iP.w; gl_Position=projectionMatrix*viewMatrix*vec4(w.x,.055,w.y,1.); }`,
+      fragmentShader: `varying vec2 vQ; varying vec4 vD,vC; varying float vL; ${NOISE_GLSL} void main(){ float t=vD.z, fade=1.-smoothstep(11.,15.,t), hot=exp(-t*.55), a=0., g=0.; float s=vC.w;
+        if(vD.w<.5){ float n=n3(vec3(vQ.x*vL*2.,s,1.))-.5, w=(1.-vQ.x*vQ.x)*(.55+.5*n), y=abs(vQ.y+n*.35); a=smoothstep(w,w*.55,y)*.92; float soil=smoothstep(w*1.9,w*.8,y)*.55*n3(vec3(vQ*vec2(vL*6.,5.),s)); g=smoothstep(w*.62,w*.0,y)*hot*1.4; a=max(a,soil); if(w<=0.) discard; }
+        else { float r=length(vQ), an=atan(vQ.y,vQ.x); if(r>1.) discard; vec2 q=vQ*3.2; float c=1.; for(int k=0;k<2;k++){ float e=abs(n3(vec3(q*(1.+float(k)*1.1)+vec2(s,-s),s+float(k)*5.))-.5); c=min(c,e*(1.+float(k)*.5)); } float reach=1.-r*r*(.8+.35*sin(an*5.+s)); float line=smoothstep(.050*reach,.006,c)*step(0.,reach); float burnt=smoothstep(.62,.0,r+(n3(vec3(vQ*5.,s))-.5)*.5); a=max(line*.95,burnt*.80); g=line*hot*1.7*smoothstep(1.,.2,r)+burnt*exp(-t*2.2)*.5; }
+        a*=fade; vec3 col=vec3(.030,.018,.014)*a+(vC.rgb+vec3(.35)*g*g*.5)*g*fade; if(a+g<.01) discard; gl_FragColor=vec4(col,a);
+        #include <colorspace_fragment>
+      }` })); this.m.frustumCulled = false; this.m.renderOrder = 1; this.m.visible = false; scene.add(this.m); }
+  put(x, z, L, W, dx, dz, kind, c) { if (Math.abs(x) > 15 || Math.abs(z) > 15) return; const i = this.i = (this.i + 1) % MARKS; this.list[i].t = 0; this.aP.setXYZW(i, x, z, L, W); this.aD.setXYZW(i, dx, dz, 0, kind); this.aC.setXYZW(i, c.r, c.g, c.b, Math.random() * 40); this.aP.needsUpdate = this.aC.needsUpdate = true; }
+  slash(p, d, L, c) { const l = Math.hypot(d.x, d.z); if (l < .2) return; this.put(p.x, p.z, L, .05 + L * .05, d.x / l, d.z / l, 0, c); }
+  crack(p, c, r) { const a = Math.random() * 6.28; this.put(p.x, p.z, r, r, Math.cos(a), Math.sin(a), 1, c); }
+  update(dt) { let on = false; this.list.forEach((s, i) => { if (s.t > 15) { this.aP.setZ(i, 0); this.aP.setW(i, .0001); return; } s.t += dt; on = true; this.aD.setZ(i, s.t); }); this.m.visible = on; if (on) this.aD.needsUpdate = this.aP.needsUpdate = true; }
+}
+
 // The world goes dark for a moment around a Black Flash. One soft pulse, never a strobe.
 export class Shade {
   constructor(scene) { this.k = 0; this.u = { uK: { value: 0 }, uP: { value: new V3() } };
@@ -191,7 +212,7 @@ export class Shade {
 // ---- sound: files made by make_sfx.py, placed where they happen --------------------------------------
 const ONE = ['blue_form', 'blue_grab', 'blue_throw', 'blue_end', 'red_charge', 'red_burst', 'red_fizzle', 'clash', 'dummy_hit', 'dummy_land',
   'punch_wind', 'dummy_grab', 'palm_hit', 'palm_launch', 'max_ready', 'max_push', 'max_sweep', 'max_end', 'maxred_charge', 'maxred_burst',
-  'ce_on', 'ce_off', 'purple_charge', 'flick', 'purple_shot', 'purple_nuke', 'ko', 'black_flash', 'saw_cut', 'heal_bone', 'heal_flesh', 'heal_cloth', 'void_cast', 'void_break', 'slash', 'cleave', 'flesh_cut', 'rip', 'fire_lit', 'fire_smash', 'fire_shot', 'fire_boom'], LOOPS = ['fire_loop', 'blue_gather', 'blue_pull', 'max_blue', 'ce_loop', 'purple_loop', 'saw_loop', 'void_loop'];
+  'ce_on', 'ce_off', 'purple_charge', 'flick', 'purple_shot', 'purple_nuke', 'ko', 'black_flash', 'saw_cut', 'heal_bone', 'heal_flesh', 'heal_cloth', 'void_cast', 'void_break', 'slash', 'cleave', 'flesh_cut', 'rip', 'fire_lit', 'fire_smash', 'fire_shot', 'fire_boom', 'slash2', 'slash3', 'thump', 'heal_fast', 'shrine_cast', 'shrine_rise', 'heart_rip'], LOOPS = ['shrine_loop', 'heart_beat', 'fire_loop', 'blue_gather', 'blue_pull', 'max_blue', 'ce_loop', 'purple_loop', 'saw_loop', 'void_loop'];
 export class Sound {
   constructor() {
     this.buf = {}; this.loops = {}; this.last = {}; this.log = [];
@@ -202,8 +223,12 @@ export class Sound {
     if (this.ctx) { this.ctx.resume(); return; } const C = window.AudioContext || window.webkitAudioContext; if (!C) return; const c = this.ctx = new C();
     const lim = c.createDynamicsCompressor(); lim.threshold.value = -9; lim.ratio.value = 6; lim.attack.value = .002; lim.release.value = .18;
     this.vol = c.createGain(); this.vol.gain.value = .9; this.vol.connect(lim); lim.connect(c.destination);
+    // the space you are in: a breath of open air outside, a vast hall inside a domain
+    const hall = (sec, tone, pre) => { const n = Math.floor(c.sampleRate * sec), b = c.createBuffer(2, n, c.sampleRate); for (let ch = 0; ch < 2; ch++) { const d = b.getChannelData(ch); let y = 0; for (let i = Math.floor(pre * c.sampleRate); i < n; i++) { const t = i / n; y += (Math.random() * 2 - 1 - y) * tone * (1 - t * .7); d[i] = y * (1 - t) ** 3.2; } } return b; };
+    this.wet = [[.9, .5, .012, .16], [3.2, .22, .03, 0]].map(([sec, tone, pre, v]) => { const r = c.createConvolver(), g = c.createGain(); r.buffer = hall(sec, tone, pre); g.gain.value = v; this.vol.connect(r); r.connect(g); g.connect(lim); return g; }); this.space(this.big || 0);
     for (const [n, p] of this.raw) p.then((b) => b && c.decodeAudioData(b)).then((b) => { if (b) this.buf[n] = b; }).catch((e) => console.error('sound', n, e));
   }
+  space(k) { this.big = k; if (!this.wet) return; const t = this.ctx.currentTime; this.wet[0].gain.setTargetAtTime(k ? .05 : .16, t, .3); this.wet[1].gain.setTargetAtTime(k * .55, t, .3); }
   _at(p) { const n = this.ctx.createPanner(); n.panningModel = 'HRTF'; n.distanceModel = 'inverse'; n.refDistance = 1.4; n.rolloffFactor = .75; this._move(n, p); n.connect(this.vol); return n; }
   _move(n, p) { if (n.positionX) { n.positionX.value = p.x; n.positionY.value = p.y; n.positionZ.value = p.z; } else n.setPosition(p.x, p.y, p.z); }
   listen(p, q) {
@@ -214,7 +239,7 @@ export class Sound {
   // p: where it happens (leave out to fill the whole space). Returns a handle that can move and stop it.
   play(name, { p = null, vol = 1, rate = 1, from = 0, gap = 0 } = {}) {
     const c = this.ctx, b = this.buf[name]; if (!c || !b || c.currentTime - (this.last[name] ?? -9) < gap) return null; this.last[name] = c.currentTime;
-    const s = c.createBufferSource(), g = c.createGain(); s.buffer = b; s.playbackRate.value = rate; g.gain.value = vol; s.connect(g); const pan = p && this._at(p); g.connect(pan || this.vol); s.start(0, from);
+    const s = c.createBufferSource(), g = c.createGain(); s.buffer = b; s.playbackRate.value = rate * (gap || p ? 1 + (Math.random() - .5) * .09 : 1); g.gain.value = vol; s.connect(g); const pan = p && this._at(p); g.connect(pan || this.vol); s.start(0, from);
     s.onended = () => { g.disconnect(); if (pan) pan.disconnect(); }; this.log.push(name); if (this.log.length > 60) this.log.shift();
     return { move: (q) => pan && this._move(pan, q), stop: (t = .06) => { g.gain.setTargetAtTime(0, c.currentTime, t / 3); s.stop(c.currentTime + t * 2); } };
   }

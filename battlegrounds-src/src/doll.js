@@ -32,9 +32,9 @@ export class Doll extends Dummy {
     if (key === 'neck') return this.behead(gore, dir); const k = key.slice(0, 2), i = key[2] === 'L' ? 1 : 0, arm = k === 'sh' || k === 'el', low = k === 'el' || k === 'kn', T = clamp((low ? .259 : 0) + t * .259, .075, .49), A = (arm ? this.body.arms : this.body.legs)[i]; if (A.cut && A.heal < 0 && A.cut.cut <= T) return null;
     if (!arm) this.knock(); return gore.take(A, { n: arm ? (T > .3 ? 'wrist' : 'elbow') : T > .3 ? 'wrist' : 'shoulder', cut: T, bone: arm ? (T < .25 ? 'Arm' : 'ForeArm') : T < .25 ? 'LegUpper' : 'Leg' }, false, dir);
   }
-  behead(gore, dir) { if (this.headless) return null; this.headless = true; const o = gore.take(this.body.neck, { n: 'neck', cut: .035, bone: 'Neck' }, false, dir); this.avatar.showHead(false); return o; }
+  behead(gore, dir) { if (this.headless) return null; this.headless = true; const o = gore.take(this.body.neck, { n: 'neck', cut: 0, bone: 'Neck' }, false, dir); return o; }
   whole() { this.mend = 0; this.lame = this.headless = false; if (this.body) this.gore.mend(this.body); this.cuts?.forEach((c) => { c.t = 9; }); this.show(!this.gone); }
-  show(v) { this.gone = !v; this.avatar.visible(v); if (this.body) { this.body.quiet = !v; if (!v) for (const A of [...this.body.arms, ...this.body.legs, this.body.neck]) { this.gore.drop1(A); A.inner.forEach((m) => { m.visible = false; }); } } if (v && this.headless) this.avatar.showHead(false); }
+  show(v) { this.gone = !v; this.avatar.visible(v); if (this.body) { this.body.quiet = !v; if (!v) for (const A of [...this.body.arms, ...this.body.legs, this.body.neck]) { this.gore.drop1(A); A.inner.forEach((m) => { m.visible = false; }); } } }
 
   cut(p, ax, dir, fx, big) { this.open(p, ax, dir, fx, big); if (!big) this.open(p, ax, dir, fx); }
   // A slash opens the skin near where it landed; it starts closing almost at once.

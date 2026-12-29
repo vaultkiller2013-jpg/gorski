@@ -21,6 +21,7 @@ export const world = {
   uF: { value: v4s(4) },                                    // xyz + pull(+) / push(-)
   uS: { value: new THREE.Vector4(0, -100, 0, 0) },          // shockwave xyz + radius
   uVoid: { value: new THREE.Vector4(0, 0, 0, 0) },         // Infinite Void: centre xz, radius, how much it hides the field
+  uVT: { value: 0 },                                       // 1 = the domain is red, not blue
   uSA: { value: 0 },                                        // shockwave strength
 };
 let slot = 0;

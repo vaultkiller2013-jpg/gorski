@@ -10,7 +10,7 @@ const VERT = /* glsl */`
 #include <common>
 #include <skinning_pars_vertex>
 uniform float uTime,uMirrorX,uFlutter,uLift; uniform vec3 uSwing; uniform vec4 uF[4];
-attribute float cloth,arm,skinp; attribute vec3 soft; varying vec2 vUv; varying vec3 vN,vW,vP; varying vec2 vA;
+attribute float cloth,arm,skinp; attribute vec3 soft; uniform vec4 uArm[2]; varying vec2 vUv; varying vec3 vN,vW,vP; varying vec2 vA;
 void main(){ vA=vec2(arm,skinp); vP=position;
   #include <beginnormal_vertex>
   #include <skinbase_vertex>
@@ -21,7 +21,7 @@ void main(){ vA=vec2(arm,skinp); vP=position;
   vec4 sv=bindMatrix*vec4(position,1.);
   vec3 w=(boneMatX*sv*skinWeight.x+boneMatY*sv*skinWeight.y+boneMatZ*sv*skinWeight.z+boneMatW*sv*skinWeight.w).xyz;
   // Cloth: folds ripple, the hem lags behind the body, energy blows it about.
-  float k=cloth;
+  float k=cloth; float ta=abs(arm); if(ta>.001){ vec4 A=arm>0.?uArm[1]:uArm[0]; if(A.w>.5&&A.y<8.) k*=smoothstep(.0,.16,abs(ta-A.y)); } // the edge of a wound stays put
   float r=sin(position.y*24.+position.x*17.+uTime*3.1)*.5+sin(position.z*31.-position.y*13.-uTime*(4.3+uFlutter*16.))*.5;
   w+=sn*r*k*(.007+uFlutter*.022)+uSwing*k;
   w.y+=uLift*k*(.05+.035*sin(uTime*21.+position.x*25.+position.z*19.));
@@ -34,7 +34,7 @@ void main(){ vA=vec2(arm,skinp); vP=position;
 }`;
 const LOOSE = `uniform float uMirrorX; attribute float arm,skinp; varying vec2 vUv; varying vec3 vN,vW,vP; varying vec2 vA; void main(){ vA=vec2(arm,skinp); vP=position; vUv=uv; vN=mat3(modelMatrix)*normal; vec3 w=(modelMatrix*vec4(position,1.)).xyz; vW=w; if(uMirrorX>-90.) w.x=2.*uMirrorX-w.x; gl_Position=projectionMatrix*viewMatrix*vec4(w,1.); }`;
 const FRAG = /* glsl */`
-uniform sampler2D map,shade; uniform vec3 uSun,uCam,uAura,uTone; uniform float uMirrorX,uKeep; uniform vec4 uArm[2],uVoid,uWound[16],uWoundD[16]; varying vec2 vUv; varying vec3 vN,vW,vP; varying vec2 vA; ${GLOW_GLSL} ${NOISE_GLSL}
+uniform sampler2D map,shade; uniform vec3 uSun,uCam,uAura,uTone; uniform float uMirrorX,uKeep,uVT,uHoleG; uniform vec4 uHole; uniform vec4 uArm[2],uVoid,uWound[16],uWoundD[16]; varying vec2 vUv; varying vec3 vN,vW,vP; varying vec2 vA; ${GLOW_GLSL} ${NOISE_GLSL}
 void main(){
   // arms can be missing past a point: uArm = skin edge, cloth edge, glow of regrowth, on + bloodstain
   float ta=abs(vA.x),grow=0.,wet=0.;
@@ -44,13 +44,16 @@ void main(){
   vec3 v=normalize(cam-vW); if(dot(n,v)<0.) n=-n;
   float l=smoothstep(.02,.12,dot(n,uSun));
   vec3 c=mix(texture2D(shade,vUv).rgb*vec3(.86,.9,1.05),texture2D(map,vUv).rgb,l);
+  #ifdef HOLE
+  if(uHole.w>.001&&vP.z<uHole.z){ vec2 h=vP.xy-uHole.xy; float t=atan(h.y,h.x), q=length(h)-uHole.w*(1.+.10*sin(t*5.+3.1)+.07*sin(t*9.+1.)+.05*sin(t*17.)); if(q<0.) discard; wet=max(wet,exp(-q*38.)*.75); wet=max(wet,exp(-abs(h.x+.006*sin(vP.y*60.))*70.)*smoothstep(0.,-.02,h.y)*smoothstep(-.30,-.05,h.y)*.62*smoothstep(.02,.05,uHole.w)); grow+=exp(-q*60.)*uHoleG; }
+  #endif
   #ifdef WOUNDS
   // slashes: a dark red slit with a raw edge, closing under blue light as it heals
   for(int i=0;i<16;i++){ float w=uWoundD[i].w; if(w<=0.) continue; vec3 q=vP-uWound[i].xyz; if(dot(q,q)>.05) continue; vec3 d=uWoundD[i].xyz; float x=dot(q,d); vec3 s=q-d*x; float y=length(s)*(1.+.25*sin(x*140.)), L=uWound[i].w, k=1.-abs(x)/L; if(k<=0.) continue; float e=.0088*sqrt(k)*min(w,1.)-y;
     c=mix(c,vec3(.85,.62,.55),smoothstep(-.0028,-.0012,e)*.6); c=mix(c,vec3(.50,.004,.014)*(.6+.4*l),smoothstep(-.0015,.0005,e)); c=mix(c,vec3(.13,.0,.006),smoothstep(.003,.006,e)); grow+=(1.-min(w,1.))*smoothstep(-.02,.0,e)*.9*step(.02,w); }
   #endif
   if(wet>.01) c=mix(c,vec3(.30,.004,.012)*(.6+.4*l),smoothstep(.3,.5,wet+(n3(vP*70.)-.5)*.5));
-  float rim=pow(1.-max(dot(n,v),0.),3.); float vd=uVoid.w*step(length(vW.xz-uVoid.xy),uVoid.z); c*=mix(vec3(1.),vec3(.62,.66,1.),vd); c+=vec3(.45,.6,1.)*rim*vd*.55;
+  float rim=pow(1.-max(dot(n,v),0.),3.); float vd=uVoid.w*step(length(vW.xz-uVoid.xy),uVoid.z); c*=mix(vec3(1.),mix(vec3(.62,.66,1.),vec3(.86,.60,.58),uVT),vd); c+=mix(vec3(.45,.6,1.),vec3(1.4,.22,.16),uVT)*rim*vd*.55;
   c+=vec3(.55,.7,.9)*rim*.16*(.4+l);
   vec3 e=energyLight(vW,n); c+=(c*1.6+.09)*e+e*rim*.5+uAura*rim+(uTone*1.5+vec3(.7)*grow)*grow;
   gl_FragColor=vec4(c,1.);
@@ -121,22 +124,22 @@ export class Avatar {
     this.look = look; this.eye = look.eye; this.opt = opt; this.scene = scene;
     this.root = root; scene.add(root); root.updateMatrixWorld(true);
     this.bones = {}; this.rest = {}; this.head = []; this.mirror = [];
-    this.uni = { uSwing: { value: new V3() }, uFlutter: { value: 0 }, uLift: { value: 0 }, uCam: { value: new V3() }, uAura: { value: new V3() }, uTone: { value: new V3(...look.tone) }, uSun: { value: SUN }, uArm: { value: [new THREE.Vector4(9, 9, 0, 0), new THREE.Vector4(9, 9, 0, 0)] }, uLeg: { value: [new THREE.Vector4(9, 9, 0, 0), new THREE.Vector4(9, 9, 0, 0)] }, uKeep: { value: 0 }, uWound: { value: Array.from({ length: 16 }, () => new THREE.Vector4(0, -9, 0, 0)) }, uWoundD: { value: Array.from({ length: 16 }, () => new THREE.Vector4(1, 0, 0, 0)) } }; this.mirrorX = MIRROR_X;
+    this.uni = { uSwing: { value: new V3() }, uFlutter: { value: 0 }, uLift: { value: 0 }, uCam: { value: new V3() }, uAura: { value: new V3() }, uTone: { value: new V3(...look.tone) }, uSun: { value: SUN }, uArm: { value: [new THREE.Vector4(9, 9, 0, 0), new THREE.Vector4(9, 9, 0, 0)] }, uLeg: { value: [new THREE.Vector4(9, 9, 0, 0), new THREE.Vector4(9, 9, 0, 0)] }, uNeck: { value: [new THREE.Vector4(9, 9, 0, 0), new THREE.Vector4(9, 9, 0, 0)] }, uKeep: { value: 0 }, uHole: { value: new THREE.Vector4() }, uHoleG: { value: 0 }, uWound: { value: Array.from({ length: 16 }, () => new THREE.Vector4(0, -9, 0, 0)) }, uWoundD: { value: Array.from({ length: 16 }, () => new THREE.Vector4(1, 0, 0, 0)) } }; this.mirrorX = MIRROR_X;
     const meshes = [];
     root.traverse((o) => {
       if (o.isBone) { this.bones[o.name] = o; this.rest[o.name] = { p: o.getWorldPosition(new V3()), q: o.getWorldQuaternion(new Q4()), l: o.quaternion.clone() }; }
       if (o.isSkinnedMesh) meshes.push(o);
     });
     for (const m of meshes) {
-      const src = m.material, kind = Object.keys(shades).find((k) => src.name.includes(k)), shoe = /Shoe/.test(m.name + m.parent.name + src.name), leg = shoe || /Bottom/.test(src.name);
+      const src = m.material, kind = Object.keys(shades).find((k) => src.name.includes(k)), shoe = /Shoe/.test(m.name + m.parent.name + src.name), leg = shoe || /Bottom/.test(src.name), face = /Accessory|Hair/.test(src.name);
       const p = m.geometry.attributes.position, w = new Float32Array(p.count);
       for (let i = 0; i < p.count; i++) w[i] = shoe || /Suk_Top/.test(src.name) ? 0 : clothWeight(src.name, p.getX(i), p.getY(i), p.getZ(i));
       m.geometry.setAttribute('cloth', new THREE.BufferAttribute(w, 1));
       m.geometry.setAttribute('soft', softNormals(m.geometry));
-      if (/Top/.test(src.name)) this._arms(m, src); if (leg) { this._legs(m); (this.legs ||= []).push(m); }
-      const make = (mirrorX, extra) => new THREE.ShaderMaterial({ defines: opt.wounds ? { WOUNDS: 1 } : {},
+      if (/Top/.test(src.name)) this._arms(m, src); if (leg) { this._legs(m); (this.legs ||= []).push(m); } if (face) this._neck(m);
+      const make = (mirrorX, extra) => new THREE.ShaderMaterial({ defines: { ...(opt.wounds ? { WOUNDS: 1 } : {}), ...(/Suk_Top/.test(src.name) ? { HOLE: 1 } : {}) },
         vertexShader: VERT, fragmentShader: FRAG, side: THREE.DoubleSide, ...extra,
-        uniforms: { ...world, ...this.uni, map: { value: src.map }, shade: { value: shades[kind] }, uArm: leg ? this.uni.uLeg : this.uni.uArm, uMirrorX: { value: mirrorX } },
+        uniforms: { ...world, ...this.uni, map: { value: src.map }, shade: { value: shades[kind] }, uArm: leg ? this.uni.uLeg : face ? this.uni.uNeck : this.uni.uArm, uMirrorX: { value: mirrorX } },
       });
       m.userData.loose = (keep, mir) => { const q = make(mir ? MIRROR_X : -100, mir ? { stencilWrite: true, stencilRef: 1, stencilFunc: THREE.EqualStencilFunc } : {}); q.vertexShader = LOOSE; q.uniforms.uKeep = { value: keep }; return q; }; // a part that has come off
       m.material = make(-100); m.frustumCulled = false;
@@ -177,6 +180,7 @@ export class Avatar {
       for (let k = 0; k < N; k++) { let w = 0; for (let q = 0; q < 4; q++) if (on[si.getComponent(k, q)]) w += sw.getComponent(k, q); if (w > .3) leg[k] = (i ? 1 : -1) * Math.max(.0011, _d.fromBufferAttribute(p, k).sub(S).dot(u) / len) * smooth(.3, .6, w); } });
     g.setAttribute('arm', new THREE.BufferAttribute(leg, 1));
   }
+  _neck(m) { m.geometry.setAttribute('arm', new THREE.BufferAttribute(new Float32Array(m.geometry.attributes.position.count).fill(1), 1)); } // a head comes off whole
   visible(v) { this.root.visible = v; for (const m of this.mirror) m.visible = v; }
 
   _buildMirror(scene) {

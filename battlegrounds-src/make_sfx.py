@@ -263,3 +263,39 @@ d = 1.8; t = T(d); save('fire_shot', room(shaped(d, lambda s, f: band(f, 2400 * 
 d = 4.2; t = T(d); L = []
 for ch in range(2): L.append(room(1.3 * drive(sweep(ecurve(t, (0, 120), (.2, 44), (d, 24))) * np.exp(-t * 1.5), 5) + fire(d, .7) * curve(t, (0, 2.6), (.5, 1.7), (2, .7), (d, 0)) + shaped(d, lambda s, f: (f > 200) * np.exp(-s * 16) * 1.4) + crackle(d, lambda q: 130 * np.exp(-q * 1.2)) * .9, 2.4, .4))
 save('fire_boom', np.stack(L), peak=.95)
+
+# ---------------- Malevolent Shrine, rapid healing, the heart, and more weight ----------------
+# more blades: a double pass, and a long low one
+d = .4; t = T(d); save('slash2', room(shaped(d, lambda s, f: band(f, 6800 * 2 ** (-6 * s), .45) * np.exp(-((s - .03) / .022) ** 2) * 2.4 + band(f, 4200 * 2 ** (-5 * s), .5) * np.exp(-((s - .11) / .03) ** 2) * 2 + band(f, 1100, .7) * np.exp(-s * 26) * .7, 256) + .2 * np.sin(2 * np.pi * 5200 * t + 2 * np.sin(2 * np.pi * 870 * t)) * np.exp(-t * 20), .5, .25, 8000))
+d = .55; t = T(d); save('slash3', room(shaped(d, lambda s, f: band(f, 3300 * 2 ** (-4 * s), .6) * np.exp(-((s - .06) / .05) ** 2) * 2.4 + band(f, 420, .9) * np.exp(-s * 16) * 1.2, 256) + .5 * drive(sweep(ecurve(t, (0, 320), (.08, 90), (d, 50))) * np.exp(-t * 13), 3), .6, .25, 6000))
+# weight under the big hits: a chest thump and nothing else
+d = .8; t = T(d); save('thump', room(1.2 * drive(sweep(ecurve(t, (0, 210), (.05, 74), (.3, 42), (d, 28))) * np.exp(-t * 6.5), 5) + shaped(d, lambda s, f: (f < 900) * np.exp(-s * 55) * 3, 256), .9, .18, 1800))
+# rapid reversal: everything snaps back in one second, then a clean bell of energy
+d = 1.9; t = T(d); up = np.clip(t / .92, 0, 1); x = shaped(d, lambda s, f: (s < .95) * (band(f, 500 * 2 ** (3.4 * min(s, 1)), .6) + .5 * band(f, 1500 * 2 ** (1.1 * np.sin(s * 60)), .3)) * (.3 + s) * 1.8, 512) + crackle(d, lambda q: (q < .9) * (120 + 260 * q), 500, 2800, .018) * 1.1
+x += .4 * sweep(ecurve(t, (0, 110), (.92, 880), (d, 880))) * up ** 2 * (t < .95) + sum(a * np.sin(2 * np.pi * f * t) * np.exp(-np.maximum(0, t - .93) * k) * (t > .93) for f, a, k in [(587, .30, 4), (880, .28, 3.4), (1318, .2, 4.5), (1760, .13, 6), (2637, .08, 8)])
+q = np.maximum(0, t - .93); x += .8 * drive(np.sin(2 * np.pi * (52 * q + 6 * (1 - np.exp(-q * 14)))) * np.exp(-q * 6), 3) * (t > .93); save('heal_fast', room(x, 1.6, .32))
+# the shrine sign (1.3 s): a temple bell, breath held, then the ground opens
+d = 6.5; t = T(d); L = []
+for side in (0, 1):
+    bell = sum(a * np.sin(2 * np.pi * f * (1 + .0016 * (2 * side - 1)) * t) * np.exp(-t * k) for f, a, k in [(73.4, .6, .5), (147.6, .4, .8), (205, .32, 1.1), (311, .22, 1.6), (438, .14, 2.2), (663, .08, 3)]) * np.minimum(1, t / .004)
+    q = np.maximum(0, t - 1.3); on = (t >= 1.3) * 1.
+    air = shaped(d, lambda s, f: (s < 1.27) * (s / 1.27) ** 2 * (band(f, 160 * 2 ** (3 * min(s, 1.3)), .7) + .5 * band(f, 3800, .5)) * 2 + (s >= 1.3) * (band(f, 120 * 2 ** (3.2 * np.exp(-(s - 1.3) * 3)), 1.1) * np.exp(-(s - 1.3) * .9)) * 3.2)
+    low = drive(sweep(ecurve(q, (0, 150), (.25, 46), (5.2, 23))) * np.exp(-q * .7), 4.5) * on
+    growl = lp(drive(sum(np.sin(2 * np.pi * f * t + 2.4 * np.sin(2 * np.pi * (f / 2) * t) + side) for f in (46.2, 49, 69.3)) * (1 + .5 * np.sin(2 * np.pi * 11 * t)), 3), 700) * on * np.exp(-q * .6) * np.clip(q / .3, 0, 1) * .35
+    L.append(room(bell * .8 + air + low + growl, 4.2, .5, 2400, .02 + .014 * side)[:int(7.5 * SR)])
+save('shrine_cast', np.stack(L), peak=.92)
+# it comes up out of the water: stone grinding, water pouring off
+d = 4.2; t = T(d); e = curve(t, (0, .2), (.4, 1), (2.2, .8), (2.7, .25), (d, 0)); L = []
+for side in (0, 1): L.append(room((lp(drive(saw(34 + 5 * np.sin(2 * np.pi * 1.3 * t)) + rng.standard_normal(len(t)) * .5, 2), 260) * 1.2 + shaped(d, lambda s, f: band(f, 900, 1.3) + .7 * band(f, 4200, .8)) * 1.1 + crackle(d, lambda q: 50 + 0 * q, 120, 900, .05) * .7) * e + .9 * drive(np.sin(2 * np.pi * 41 * t) * np.exp(-np.maximum(0, t - 2.55) * 3) * (t > 2.55), 4), 2.8, .4, 2600, .018 + .013 * side)[:int(5.5 * SR)])
+save('shrine_rise', np.stack(L), peak=.9)
+# inside: a low red drone, far thunder in the cloud, a slow bell
+d = 9.5; t = T(d); x = lp(drive(sum(a * np.sin(2 * np.pi * f * t + b * np.sin(2 * np.pi * v * t)) for f, a, b, v in [(36.7, .7, .6, .25), (55, .5, 1.1, .125), (58.3, .32, .9, .25), (110, .2, 2, .375), (116.5, .14, 2.2, .5)]), 1.8), 900) * .8
+x += shaped(d, lambda s, f: 1.1 * band(f, 90, .8) * (.4 + .6 * np.sin(2 * np.pi * s / 4.5) ** 6) + .35 * band(f, 520 * 2 ** (.5 * np.sin(2 * np.pi * s / 9)), .5) + .18 * band(f, 5200, .4) * (.5 + .5 * np.sin(2 * np.pi * s * .66)) ** 3)
+save('shrine_loop', loop(x, .5), True, .8)
+# the heart: fingers going in and tearing it loose; then its two-part beat
+d = 1.35; t = T(d); x = shaped(d, lambda s, f: (band(f, 380 * 2 ** (1.6 * np.sin(s * 19)), .45) + .7 * band(f, 1300 * 2 ** (.9 * np.sin(s * 33)), .4)) * np.interp(s, [0, .05, .3, .42, .5, .9, d], [0, 1.6, .7, 1.9, .8, .25, 0]), 512) * 1.9 + crackle(d, lambda q: np.interp(q, [0, .05, .2, .4, .5, .8, d], [80, 200, 40, 620, 160, 30, 0]), 260, 1900, .035) * 1.4
+for at in (.06, .43): k = int(at * SR); n = min(int(.25 * SR), len(x) - k); x[k:k + n] += .9 * drive(sweep(ecurve(T(.25), (0, 340), (.05, 110), (.25, 55))) * np.exp(-T(.25) * 20), 4)[:n]
+save('heart_rip', room(x, .6, .22))
+d = 1.7; t = T(d); x = np.zeros(len(t))
+for at, f, a in [(.02, 62, 1), (.24, 78, .7), (.87, 62, 1), (1.09, 78, .7)]: q = np.maximum(0, t - at); x += a * drive(np.sin(2 * np.pi * (f * q + 1.3 * (1 - np.exp(-q * 45)))) * np.exp(-q * 21) * (t > at), 3) + a * .35 * shaped(d, lambda s, fr: band(fr, 420, .6) * (s > at) * np.exp(-max(0, s - at) * 40) * 3, 256)
+save('heart_beat', x * np.minimum(1, (d - t) / .02), True, .85)

@@ -20,15 +20,16 @@ class Slashes {
     const g = new THREE.InstancedBufferGeometry(); g.setAttribute('position', new THREE.Float32BufferAttribute([-1, -1, 0, 1, -1, 0, 1, 1, 0, -1, 1, 0], 3)); g.setIndex([0, 1, 2, 0, 2, 3]); this.g = g; this.list = [];
     const at = (n) => { const a = new THREE.InstancedBufferAttribute(new Float32Array(MAXS * 4), 4); a.setUsage(THREE.DynamicDrawUsage); g.setAttribute(n, a); return a; }; this.aP = at('iP'); this.aA = at('iA'); this.aS = at('iS');
     this.m = new THREE.Mesh(g, new THREE.ShaderMaterial({ transparent: true, depthWrite: false, side: THREE.DoubleSide, blending: THREE.CustomBlending, blendSrc: THREE.OneFactor, blendDst: THREE.OneMinusSrcAlphaFactor,
+      // tone: 0 black, 1 white hot
       // iP: centre + half length, iA: long axis + half width, iS: bulge, bend, age 0..1, seed
       vertexShader: `attribute vec4 iP,iA,iS; varying vec2 vQ; varying vec4 vS; void main(){ vQ=position.xy; vS=iS; vec3 v=normalize(cameraPosition-iP.xyz), s=normalize(cross(iA.xyz,v)+vec3(0.,.0001,0.)); vec3 w=iP.xyz+iA.xyz*position.x*iP.w+s*position.y*iA.w; gl_Position=projectionMatrix*viewMatrix*vec4(w,1.); }`,
       fragmentShader: `varying vec2 vQ; varying vec4 vS; float prof(float x){ float a=1.-abs(x); return max(0.,.26*pow(max(a,0.),1.35)+vS.x*max(0.,1.-abs(x)*4.5)*.5); }
       void main(){ float k=vS.z, open=smoothstep(0.,.18,k), thin=1.-smoothstep(.45,1.,k); float x=vQ.x/max(open,.05); if(abs(x)>1.) discard; float y=vQ.y-vS.y*(1.-x*x)+vS.y*.5;
-        float h=prof(x)*thin, h2=prof(x-.018)*thin+.02*thin; float ink=smoothstep(.012,-.012,abs(y)-h), pale=smoothstep(.014,-.014,abs(y-.055)-h2); float a=max(ink,pale*.92); if(a<.02) discard; vec3 c=mix(vec3(.80,.80,.84),vec3(.012,.008,.012),ink); gl_FragColor=vec4(c*a,a); }` }));
+        float h=prof(x)*thin, h2=prof(x-.018)*thin+.02*thin; float ink=smoothstep(.012,-.012,abs(y)-h), pale=smoothstep(.014,-.014,abs(y-.055)-h2); float a=max(ink,pale*.92); if(a<.02) discard; float w=vS.w; vec3 core=mix(vec3(.012,.008,.012),vec3(1.,.95,.93),smoothstep(.55,.95,w)), rimc=mix(vec3(.80,.80,.84),vec3(1.,.16,.12),smoothstep(.2,.5,w)); vec3 c=mix(rimc,core,ink); gl_FragColor=vec4(c*a,a); }` }));
     this.m.frustumCulled = false; this.m.renderOrder = 23; scene.add(this.m);
   }
-  add(p, ax, L, W, life, o = {}) { if (this.list.length >= MAXS) this.list.shift(); const s = { p: p.clone(), ax: ax.clone().normalize(), L, W, life, t: 0, v: null, bulge: Math.random() < .3 ? rand(.5, 1) : 0, bend: Math.random() < .22 ? rand(-.5, .5) : 0, seed: rand(1), delay: 0, ...o }; this.list.push(s); return s; }
-  update(dt) { let n = 0, d = 0; const L = this.list; for (const s of L) { if (s.delay > 0) { s.delay -= dt; L[n++] = s; continue; } s.t += dt; if (s.t >= s.life || s.off) continue; if (s.v) s.p.addScaledVector(s.v, dt); this.aP.setXYZW(d, s.p.x, s.p.y, s.p.z, s.L); this.aA.setXYZW(d, s.ax.x, s.ax.y, s.ax.z, s.W); this.aS.setXYZW(d, s.bulge, s.bend, s.v ? clamp(.12 + s.t * 4, 0, .42) : s.t / s.life, s.seed); L[n++] = s; d++; } L.length = n; this.g.instanceCount = d; for (const a of [this.aP, this.aA, this.aS]) a.needsUpdate = true; this.m.visible = d > 0; }
+  add(p, ax, L, W, life, o = {}) { if (this.list.length >= MAXS) this.list.shift(); const s = { p: p.clone(), ax: ax.clone().normalize(), L, W, life, t: 0, v: null, bulge: Math.random() < .3 ? rand(.5, 1) : 0, bend: Math.random() < .22 ? rand(-.5, .5) : 0, tone: 0, delay: 0, ...o }; this.list.push(s); return s; }
+  update(dt) { let n = 0, d = 0; const L = this.list; for (const s of L) { if (s.delay > 0) { s.delay -= dt; L[n++] = s; continue; } s.t += dt; if (s.t >= s.life || s.off) continue; if (s.v) s.p.addScaledVector(s.v, dt); this.aP.setXYZW(d, s.p.x, s.p.y, s.p.z, s.L); this.aA.setXYZW(d, s.ax.x, s.ax.y, s.ax.z, s.W); this.aS.setXYZW(d, s.bulge, s.bend, s.v ? clamp(.12 + s.t * 4, 0, .42) : s.t / s.life, s.tone); L[n++] = s; d++; } L.length = n; this.g.instanceCount = d; for (const a of [this.aP, this.aA, this.aS]) a.needsUpdate = true; this.m.visible = d > 0; }
 }
 
 // ---- the flame arrow: a solid bow of molten fire. Built pointing down +X with its limbs up and down Y ----------
@@ -74,11 +75,11 @@ export class Sukuna {
     hands.forEach((h, i) => { if (h.raw === 'point') h.pose = 'flat'; if (this.head?.i === i) h.pose = 'grab'; if (this.fire) { h.pose = this.fire.nock ? (i === this.fire.rear ? 'grab' : 'two') : h.raw === 'two' ? 'two' : h.raw === 'open' ? 'cup' : 'grab'; h.charge = .3; } });
   }
   near(hands) { // one hand around the other's two fingers
-    if (hands.some((h) => h.gone)) return false; const P = this.P, A = P.avatar; for (const i of [0, 1]) if (hands[i].trigger > .5 && hands[i].grip <= .5) { const k = P.kin[1 - i].palm, base = _v.copy(A.tip[i]).addScaledVector(A.fdir[i], -.07); if (Math.min(k.distanceTo(A.tip[i]), k.distanceTo(base)) < ST.touch) return i + 1; } return false;
+    if (hands.some((h) => h.gone) || this.P.heart?.busy) return false; const P = this.P, A = P.avatar; for (const i of [0, 1]) if (hands[i].trigger > .5 && hands[i].grip <= .5) { const k = P.kin[1 - i].palm, base = _v.copy(A.tip[i]).addScaledVector(A.fdir[i], -.07); if (Math.min(k.distanceTo(A.tip[i]), k.distanceTo(base)) < ST.touch) return i + 1; } return false;
   }
   update(dt, hands, head, mine) {
     this.sl.update(dt); this.fly(dt); this.burn(dt); if (!mine) { this.P.fx.sound.loop('fire_loop', this.arrows.length ? .7 : 0, this.arrows[0]?.p || this.P.headP); this.bow.set(_v, UP, this.arrows.length ? 1 : 0, 1); if (!this.arrows.length) this.bow.g.visible = false; return; }
-    const P = this.P; this.pull(dt, hands); this.flame(dt, hands); const free = !this.fire && !P.hold && !this.head;
+    const P = this.P; this.pull(dt, hands); this.flame(dt, hands); const free = !this.fire && !P.hold && !this.head && !P.shrine?.joined && !P.shrine?.casting && !P.heart?.busy;
     hands.forEach((h, i) => this.fingers(dt, h, i, free, hands)); this.crossed(dt, hands, free);
   }
 
@@ -95,7 +96,7 @@ export class Sukuna {
   }
   slant(dir) { const a = new V3().crossVectors(dir, UP); if (a.lengthSq() < .01) a.set(1, 0, 0); a.normalize(); const b = new V3().crossVectors(a, dir).normalize(), t = rand(6.283); return a.multiplyScalar(Math.cos(t)).addScaledVector(b, Math.sin(t)); }
   dismantle(tip, dir) {
-    const P = this.P, d = dir.clone().addScaledVector(randDir(), .055).normalize(), ax = this.slant(d), p = tip.clone().addScaledVector(d, .3).addScaledVector(ax, rand(-.08, .08)), L = rand(.26, .5); P.fx.sound.play('slash', { p: tip, vol: .75, rate: rand(.85, 1.3), gap: .05 }); if (P.log.at(-1)?.e !== 'dismantle') P.say('dismantle');
+    const P = this.P, d = dir.clone().addScaledVector(randDir(), .055).normalize(), ax = this.slant(d), p = tip.clone().addScaledVector(d, .3).addScaledVector(ax, rand(-.08, .08)), L = rand(.26, .5); P.fx.sound.play(['slash', 'slash2', 'slash'][(Math.random() * 3) | 0], { p: tip, vol: .75, rate: rand(.85, 1.3), gap: .05 }); if (P.log.at(-1)?.e !== 'dismantle') P.say('dismantle');
     const s = this.sl.add(p, ax, L, L * .2, .8, { v: d.clone().multiplyScalar(ST.speed) }); this.flights.push({ s, d, ax, half: L, hit: null, kind: 0, t: 0 });
   }
   cleave(i, turn) {
@@ -117,7 +118,7 @@ export class Sukuna {
     const P = this.P, { parts, shocks, sound } = P.fx; this.flights = this.flights.filter((f) => {
       f.t += dt; const p = f.s.p, big = f.kind > 0, L = HALF + 4; if (f.t > .75 || Math.abs(p.x) > L || Math.abs(p.z) > L) { f.s.off = true; return false; }
       if (p.y - Math.abs(f.ax.y) * f.half < .15 && Math.abs(p.x) < HALF && Math.abs(p.z) < HALF) { if (big ? P.beat : Math.random() < .5) { parts.chips(p, big ? .4 : .15, big ? 5 : 2, 2.6, 1.2); if (big && Math.random() < .5) parts.smoke(_v.set(p.x, .15, p.z), .15, 1, DUST, 1, .3); } if (p.y < .02 && !big) { f.s.off = true; return false; } }
-      if (big && P.beat) addEnergy(p, RED, .6, 2, -1);
+      if (big && P.beat) { addEnergy(p, RED, .6, 2, -1); this.sl.add(p.clone().addScaledVector(f.d, -.25), f.ax, f.half * rand(.7, .95), f.half * .06, .16, { tone: .5, bulge: 0, bend: 0 }); parts.sparks(_v.copy(p).addScaledVector(f.ax, rand(-1, 1) * f.half * .8), 1, 1, 4, .007, .3); if (!f.scar || f.t - f.scar > .055) { const low = p.y - Math.abs(f.ax.y) * f.half; if (low < .5) { f.scar = f.t; P.fx.scars.slash(p, f.d, f.half * .55, RED); } } }
       let stop = false; P.each((D) => { if (stop || D.gone || f.hit?.includes(D)) return;
         if (!big) { if (D.near(p).d > .2 && D.near(_v.copy(p).addScaledVector(f.d, -ST.speed * dt * .5)).d > .2) return; stop = true; this.marks(p, f.d, 1 + (Math.random() < .5)); if (D.dead) return; D.dot = (D.dot || 0) + ST.barrage; if (P.clock - (D.dotAt || 0) > .26) { D.dotAt = P.clock; P.hit(D.dot); D.dot = 0; } D.cut(p.clone(), f.ax, f.d, P.fx); D.flash(RED, .22); D.shove(p, f.d, .7); sound.play('flesh_cut', { p, vol: .35, rate: rand(1.3, 1.8), gap: .09 }); if (P.log.at(-1)?.e !== 'dismantle-hit') P.say('dismantle-hit'); return; }
         const c = _w.copy(D.center).sub(p), fwd = c.dot(f.d); if (fwd > .12 || fwd < -1.2) return; c.addScaledVector(f.d, -fwd); const N = new V3().crossVectors(f.ax, f.d).normalize(); if (Math.abs(c.dot(N)) > .95 || Math.abs(c.dot(f.ax)) > f.half + .35) return; f.hit.push(D); this.slice(D, f, p); });
@@ -125,7 +126,7 @@ export class Sukuna {
   }
   slice(D, f, p) {
     const P = this.P, { shocks, sound, parts } = P.fx, at = D.center.clone().setY(D.center.y + .2), was = D.dead; let off = 0; for (const { l, t } of this.through(D, p, f.ax, f.d, f.half)) if (D.lop(l.key, t, P.gore, f.d)) { off++; P.say('lopped-' + l.key.slice(0, 2)); if (l.key === 'neck') P.later(.01, () => P.each((q) => { if (q === D) P.hit(9999, '#ff4a3c'); })); }
-    for (let k = 0; k < 4; k++) D.cut(at.clone().addScaledVector(f.ax, rand(-.3, .3)), f.ax, f.d, P.fx, true); if (!was) P.hit(f.dmg, '#ff6a5c'); D.launch(f.d.clone().setY(.16).normalize(), off ? 4.5 : 7); D.flash(RED, .7); sound.play('flesh_cut', { p: at, vol: 1.2 }); P.both(.7, 120); P.say('sliced'); this.marks(at, f.d, 7, f.ax);
+    for (let k = 0; k < 4; k++) D.cut(at.clone().addScaledVector(f.ax, rand(-.3, .3)), f.ax, f.d, P.fx, true); if (!was) P.hit(f.dmg, '#ff6a5c'); D.launch(f.d.clone().setY(.16).normalize(), off ? 4.5 : 7); D.flash(RED, .7); sound.play('flesh_cut', { p: at, vol: 1.2 }); sound.play('thump', { p: at, vol: 1.1 }); P.fx.freeze = Math.max(P.fx.freeze, off ? .10 : .06); if (D !== P.foes[0]) P.gore.mist(at, 2.4); P.both(.7, 120); P.say('sliced'); this.marks(at, f.d, 7, f.ax);
     shocks.add('flash', at, RED, .2, 1.6, .22); parts.sparks(at, 12, 2, 6, .008, .35);
   }
   // slivers left hanging in the air for a moment, at every angle

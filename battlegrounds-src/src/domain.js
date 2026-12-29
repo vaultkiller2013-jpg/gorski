@@ -89,7 +89,7 @@ export class Domain {
   pose(hands) { if (this.state === 'sign' || (this.state === 'grow' && this.t < .8)) { if (!hands[1].gone) { hands[1].pose = 'cross'; hands[1].charge = this.state === 'sign' ? clamp(this.t / DT.sign) * .5 : 0; } } }
   get casting() { return this.state === 'sign' || this.state === 'grow'; }
   close() { const P = this.P; if (this.state !== 'open' && this.state !== 'grow') return; this.state = 'break'; this.t = 0; this.show(true); P.fx.sound.play('void_break', { vol: 1.7 }); P.both(.8, 400); P.say('domain-breaks'); }
-  stop() { if (!this.on) return; this.state = null; this.R = 0; this.dome.visible = this.floor.visible = this.inkG.visible = false; this.floor.material.depthWrite = true; for (const q of this.P.foes) q.frozen = false; world.uVoid.value.set(0, 0, 0, 0); this.show(true); }
+  stop() { if (!this.on) return; this.P.fx.sound.space(0); this.state = null; this.R = 0; this.dome.visible = this.floor.visible = this.inkG.visible = false; this.floor.material.depthWrite = true; for (const q of this.P.foes) q.frozen = false; world.uVoid.value.set(0, 0, 0, 0); this.show(true); }
   show(v) { if (this.shown === v) return; this.shown = v; for (const g of this.hide) g.visible = v; }
 
   update(dt) {
@@ -98,7 +98,7 @@ export class Domain {
     if (this.state === 'sign') { // the world leans in toward two crossed fingers
       const k = clamp(t / DT.sign); addEnergy(tip, PALE, .12 + k * .3, 1.5 + k * 3, k * 2.4); P.out.lift = Math.max(P.out.lift, k); P.out.flutter = 1; P.both(.1 + k * .5, 20);
       if (P.beat) { parts.inflow(tip, .3, 1 + k * 2.5, Math.random() < .5 ? PALE : VIOLET, 2 + Math.floor(k * 6), 14, .006); if (Math.random() < k * .5) arcs.add(tip, tip.clone().addScaledVector(randDir(), rand(.1, .35)), PALE, .004, .1, .3); }
-      if (k >= 1) { this.state = 'grow'; this.t = 0; this.R = .05; this.center.copy(P.headP).setY(P.headP.y * .75); const f = P.flat; u.uH.value.set(f.x, .3, f.z).normalize(); u.uX.value.set(-f.z, 0, f.x); u.uY.value.crossVectors(u.uX.value, u.uH.value).normalize(); u.uBreak.value = 0; this.caught = false; this.dome.visible = this.floor.visible = true; shocks.add('flash', tip, WHITE, .1, .7, .3); P.both(1, 500); P.say('domain-grows'); P.hud.hint('Infinite Void'); }
+      if (k >= 1) { this.P.fx.sound.space(1); this.state = 'grow'; this.t = 0; this.R = .05; this.center.copy(P.headP).setY(P.headP.y * .75); const f = P.flat; u.uH.value.set(f.x, .3, f.z).normalize(); u.uX.value.set(-f.z, 0, f.x); u.uY.value.crossVectors(u.uX.value, u.uH.value).normalize(); u.uBreak.value = 0; this.caught = false; this.dome.visible = this.floor.visible = true; shocks.add('flash', tip, WHITE, .1, .7, .3); P.both(1, 500); P.say('domain-grows'); P.hud.hint('Infinite Void'); }
     }
     if (this.state === 'grow') { const k = clamp(t / DT.grow); this.R = .15 + DT.size * k ** 3.4; u.uOpen.value = 1; P.out.flutter = 1; if (k >= 1) { this.state = 'open'; this.t = 0; this.show(false); this.floor.material.depthWrite = false; this.inkG.visible = true; this.inkG.matrixAutoUpdate = false; this.inkG.matrix.makeBasis(u.uX.value, u.uY.value, u.uH.value).setPosition(this.center); P.say('domain-open'); } }
     if (this.state === 'open') { loop = .75; this.R = DT.size; this.uInk.value = t * .85; u.uOpen.value = Math.exp(-t * .9); if (t > DT.hold) { this.close(); return; } }

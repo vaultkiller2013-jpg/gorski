@@ -52,7 +52,7 @@ export class CircleDetector {
 // Everything a character starts clean with when you swap.
 export class Powers {
   become(who, avatar) {
-    if (this.ce) this.setCE(false); this.ceK = 0; if (this.hold) { this.dummy.release(); this.hold = null; } this.domain?.stop(); if (this.purple.busy) this.purple.cancel(true); this.sukuna.clear(); for (const b of this.blues) if (b.on) this.implode(b); this.circle.clear();
+    if (this.ce) this.setCE(false); this.ceK = 0; if (this.hold) { this.dummy.release(); this.hold = null; } this.domain?.stop(); this.shrine?.stop(); this.heart?.clear(); if (this.purple.busy) this.purple.cancel(true); this.sukuna.clear(); for (const b of this.blues) if (b.on) this.implode(b); this.circle.clear();
     this.reds.forEach((r) => { if (r.snd) r.snd.stop(); r.snd = null; r.said = false; r.t = r.win = 0; r.max = false; r.vis.set(r.p, 0, 0, 0); }); this.who = who; this.avatar = avatar; this.tone = who === 'gojo' ? BLUE : RED; this.mul = who === 'gojo' ? 1 : TUNE.sukuna; this.say('play-' + who);
   }
   constructor(scene, fx, foes, avatar, land, hud) {
@@ -133,7 +133,8 @@ export class Powers {
     this.track(hands, rig); this.lost = hands.map((h) => h.gone); this.enchant = hands.map((h) => this.ce && h.grip > .5 && h.trigger > .5); this.hq = hands.map((h) => h.q); this.headP.copy(head.p);
     this.target(); const xa = hands[0].face > .5 && hands[1].face > .5; if (xa && !this.pressed) this.setCE(!this.ce); this.pressed = xa; this.aura(dt); const G = this.who === 'gojo'; if (G) this.domain?.input(dt, hands); this.purple.update(dt, G ? hands : IDLE, head); this.domain?.update(dt);
     { const w = this.blues.some((b) => b.on && (b.state === 'max' || b.state === 'sweep')); for (const D of this.foes) D.wait = w; }
-    let pr = 0; if (G) { pr = this.gather(dt, hands, origin); this.poses(dt, hands, pr); this.purple.pose(hands); this.domain?.pose(hands); } else { this.seed.set(this.kin[0].palm, 0, 0, dt); this.pushed = 0; this.mid = this.headP; this.sukuna.pose(dt, hands, head); }
+    let pr = 0; if (G) { pr = this.gather(dt, hands, origin); this.poses(dt, hands, pr); this.purple.pose(hands); this.domain?.pose(hands); } else { this.seed.set(this.kin[0].palm, 0, 0, dt); this.pushed = 0; this.mid = this.headP; this.shrine.input(dt, hands); this.sukuna.pose(dt, hands, head); this.shrine.pose(hands); this.heart.pose(dt, hands); }
+    this.shrine.update(dt); this.heart.update(dt, hands, !G);
     this.melee(dt, hands, origin); this.sukuna.update(dt, hands, head, !G);
     for (const b of this.blues) this.blue(dt, b, hands, origin, pr);
     if (G) hands.forEach((h, i) => this.red(dt, h, i, pr, origin));
@@ -228,7 +229,7 @@ export class Powers {
     const { parts, shocks, sound } = this.fx, D = this.dummy, p = this.kin[i].palm.clone().addScaledVector(dir, .08); this.say('ce-punch');
     if (this.sure || Math.random() < TUNE.blackFlash)  // `sure` is only for the preview button
       return this.blackFlash(i, p, dir, pow);
-    D.launch(dir.clone().setY(dir.y * .5 + .22).normalize(), 11 * pow * this.mul); this.hit(TUNE.hurt.ceFist * pow * this.mul); const BLUE = this.tone; D.flash(BLUE, .9); this.both(.4, 60); this.haptic(i, 1, 140); sound.play('palm_hit', { p, rate: .85, vol: 1.3 }); sound.play('punch_wind', { p, vol: .7 });
+    D.launch(dir.clone().setY(dir.y * .5 + .22).normalize(), 11 * pow * this.mul); this.hit(TUNE.hurt.ceFist * pow * this.mul); const BLUE = this.tone; D.flash(BLUE, .9); this.both(.4, 60); this.haptic(i, 1, 140); sound.play('palm_hit', { p, rate: .85, vol: 1.3 }); sound.play('punch_wind', { p, vol: .7 }); sound.play('thump', { p, vol: 1.2, rate: 1.15 }); this.fx.freeze = Math.max(this.fx.freeze, .07);
     shocks.add('flash', p, BLUE, .2, 1.3, .2); shocks.add('ring', p, WIND, .06, 1.1, .3, dir); shocks.add('shell', p, BLUE, .05, .8, .3); for (let n = 0; n < 16; n++) parts.flame(p.clone(), randDir().multiplyScalar(.6).add(dir).multiplyScalar(rand(1.5, 5)), rand(.05, .1), .3, BLUE); this.streaks(p, dir, BLUE, 26, 6, 18, .5);
   }
   blackFlash(i, p, dir, pow) {
@@ -353,7 +354,7 @@ export class Powers {
     parts.outflow(b.p, .1, BLUE, 110, 6 * m, .015, .7); if (!b.ending) sound.play('blue_end', { p: b.p, from: .3, vol: 1.2 }); b.ending = false; b.vis.set(b.p, 0, 0, 0);
     if (this.shock.t > 1.1) this.boomRing(b.p, BLUE, .5, 15);
   }
-  boomRing(p, c, power, v) { this.shock = { t: 0, p: p.clone(), c, power, v }; world.uS.value.set(p.x, 0, p.z, 0); }
+  boomRing(p, c, power, v) { if (p.y < 3.2 && power > .45) this.fx.scars.crack(p, c, .5 + power * 1.5); if (power > .25) this.fx.sound.play('thump', { p, vol: .6 + power * .5, rate: 1.1 - Math.min(.35, power * .15), gap: .12 }); this.shock = { t: 0, p: p.clone(), c, power, v }; world.uS.value.set(p.x, 0, p.z, 0); }
 
   // ---- Reversal Red, then Maximum Output Red in an open palm ------------------------------------------
   red(dt, h, i, pr, origin) {

@@ -101,7 +101,7 @@ const GOJO = ({ head, line }) => {
   head('Maximum Red', '#ff6a5c'); line('Right after Red, hold your open palm out in front.');
   head('Hollow Purple', '#c58bff'); line('Hold both triggers with your hands pressed together.'); line('When it forms, let go, aim, and pull a trigger to flick it.'); line('Or finish the dummy with Maximum Blue, then hit the'); line('floating Blue with Maximum Red.');
   head('Infinite Void', '#b9c8ff'); line('Press B by itself. Press B again to end it early.');
-  head('Saw', '#ff6a5c'); line('Lower an arm onto the blade. To grow it back, turn on'); line('Cursed Energy, then press B and Y together.');
+  head('Saw', '#ff6a5c'); line('Lower an arm onto the blade. To grow it back, turn on'); line('Cursed Energy, then press B and Y together.'); line('Press them twice fast to heal in one second.');
   head('Close up', '#d8b46a'); line('Hold the dummy with grip, hit it 3 times with a palm.'); line('With Cursed Energy, a fist that connects has a 1 in 3'); line('chance of a Black Flash.');
   head('Change character', '#9fd0ff'); line('Click either thumbstick.');
 }, SUKUNA = ({ head, line }) => {
@@ -112,14 +112,16 @@ const GOJO = ({ head, line }) => {
   head('X slash', '#ff6a5c'); line('Hold both grips and cross your hands in front of you.');
   head('Grab', '#ff6a5c'); line('Grip someone by the head and pull to rip it off.'); line('Grip the body to hold them, then hit with a palm.');
   head('Flame Arrow', '#ffb45e'); line('1. Hold two fingers up on one hand.'); line('2. Grab those fingers with the other hand (grip).'); line('3. Smash your hands together twice.'); line('4. Hold grip, pull that hand back, and let go.');
+  head('Malevolent Shrine', '#ff6a5c'); line('Hold both triggers and press your hands together.'); line('Do it again to end it early.');
+  head('Rip your heart out', '#ff6a5c'); line('Hold grip for a flat hand, push it into your chest,'); line('and pull it out. Trigger crushes it, letting go drops it.');
   head('Punch', '#d8b46a'); line('Your hits land harder than Gojo\u2019s. With Cursed Energy'); line('there is a 1 in 3 chance of a Black Flash.');
-  head('Healing', '#d8b46a'); line('Press B and Y together. 1.5 times faster than Gojo.');
+  head('Healing', '#d8b46a'); line('Press B and Y together. 1.5 times faster than Gojo.'); line('Press them twice fast to heal in one second.');
   head('Change character', '#9fd0ff'); line('Click either thumbstick.');
 };
 function board(text) {
   const W = 1024, H = 1815, c = document.createElement('canvas'); c.width = W; c.height = H; const g = c.getContext('2d');
   g.fillStyle = '#17202b'; g.fillRect(0, 0, W, H); g.strokeStyle = '#d8b46a'; g.lineWidth = 10; g.strokeRect(14, 14, W - 28, H - 28);
-  let y = 22; const head = (s, col) => { y += 60; g.fillStyle = col; g.font = 'bold 46px sans-serif'; g.fillText(s, 56, y); }, line = (s) => { y += 44; g.fillStyle = '#eef3f7'; g.font = '34px sans-serif'; g.fillText(s, 56, y); };
+  let y = 22; const head = (s, col) => { y += 56; g.fillStyle = col; g.font = 'bold 46px sans-serif'; g.fillText(s, 56, y); }, line = (s) => { y += 41; g.fillStyle = '#eef3f7'; g.font = '34px sans-serif'; g.fillText(s, 56, y); };
   text({ head, line });
   const tx = new THREE.CanvasTexture(c); tx.colorSpace = THREE.SRGBColorSpace; tx.anisotropy = 8;
   const s = new THREE.Group(), w = 1.6, h = w * H / W, m = new THREE.Mesh(new THREE.PlaneGeometry(w, h), new THREE.MeshBasicMaterial({ map: tx }));

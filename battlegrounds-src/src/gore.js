@@ -32,7 +32,8 @@ void main(){ vec3 cam=uCam; if(uMirrorX>-90.) cam.x=2.*uMirrorX-cam.x; vec3 n=no
 }`;
 
 // Collects tubes and surfaces into one mesh.
-class Build {
+export const INK = { BONE, MARROW, FLESH, MEAT, FAT, NERVE, ARTERY, VEIN, BLOOD };
+export class Build {
   constructor() { this.p = []; this.n = []; this.c = []; this.i = []; this.x = []; this.si = []; this.sw = []; }
   vert(p, n, c, info, sk) { this.p.push(p.x, p.y, p.z); this.n.push(n.x, n.y, n.z); this.c.push(c.r, c.g, c.b); this.i.push(...info); if (sk) { this.si.push(...sk[0]); this.sw.push(...sk[1]); } return this.p.length / 3 - 1; }
   // pts: [{ p, r, T, c, sk }]
@@ -83,17 +84,26 @@ export class Gore {
     // the skin a sleeve normally hides; the hand has its own
     const rad = (t) => lerp(.050, .041, smooth(.0, .2, t)) - .004 * smooth(.2, .26, t) + .003 * Math.sin(clamp((t - .26) / .15) * Math.PI) - .009 * smooth(.36, .51, t), tone = B.avatar.skinTone, pts = []; if (!B.bare) for (let k = 0; k <= 30; k++) { const t = .01 + .515 * k / 30; pts.push({ p: line(t), r: rad(t), T: t, c: tone, sk: sk(t) }); } if (!B.bare) b.tube(pts, 14, 3, .08); // a bare arm already has all its skin
     const own = { uBase: { value: 9 }, uGlow: { value: 0 }, uTone: B.avatar.uni.uTone, uFront: { value: new THREE.Vector4() } }, geo = b.geo(), mk = (mir) => { const m = new THREE.SkinnedMesh(geo, this.mat(true, own, mir)); m.bind(B.sk, B.top.bindMatrix); m.frustumCulled = false; m.matrixAutoUpdate = false; m.visible = false; if (mir) m.renderOrder = 6; this.scene.add(m); return m; };
-    return { B, i, s, S, u, v, w, line, own, meshes: [B.top], inner: [mk(false), mk(true)], uni: B.avatar.uni.uArm.value[i], cut: null, heal: -1, stage: -1, bleed: 0, clear: true, prev: null, stump: null };
+    return { B, i, s, S, u, v, w, line, size, own, meshes: [B.top], inner: [mk(false), mk(true)], uni: B.avatar.uni.uArm.value[i], cut: null, heal: -1, stage: -1, bleed: 0, clear: true, prev: null, stump: null };
   }
   // Legs and necks have no inner layers, only the wound.
   leg(i, B) { const s = i ? 'Right' : 'Left', R = B.avatar.rest, at = (n) => R[`bone_${s}${n}`].p, S = at('LegUpper'), E = at('Leg'), W = at('Ankle'), u = W.clone().sub(S).normalize(), v = new V3().crossVectors(u, new V3(0, 0, 1)).normalize(), w = new V3().crossVectors(u, v);
-    return { B, i, s, S, u, v, w, leg: true, line: (t) => t < .259 ? S.clone().lerp(E, t / .259) : E.clone().lerp(W, (t - .259) / .259), meshes: B.avatar.legs, inner: [], uni: B.avatar.uni.uLeg.value[i], cut: null, heal: -1, stage: -1, bleed: 0, stump: null }; }
-  neck(B) { const S = B.avatar.rest.bone_Neck.p.clone(), H = B.avatar.rest.bone_Head.p, u = H.clone().sub(S).normalize(), v = new V3().crossVectors(u, new V3(0, 0, 1)).normalize(), w = new V3().crossVectors(u, v); return { B, i: 0, s: '', S, u, v, w, neck: true, line: (t) => S.clone().addScaledVector(u, t), meshes: B.avatar.head, inner: [], cut: null, heal: -1, bleed: 0, stump: null }; }
+    return { B, i, s, S, u, v, w, leg: true, size: W.distanceTo(S) / .518, line: (t) => t < .259 ? S.clone().lerp(E, t / .259) : E.clone().lerp(W, (t - .259) / .259), meshes: B.avatar.legs, inner: [], uni: B.avatar.uni.uLeg.value[i], cut: null, heal: -1, stage: -1, bleed: 0, stump: null }; }
+  // The head meets the neck at an open edge: the wound is fitted to that loop.
+  neck(B) {
+    const top = B.top.geometry, p = top.attributes.position, ix = top.index, key = (k) => `${Math.round(p.getX(k) * 5e3)},${Math.round(p.getY(k) * 5e3)},${Math.round(p.getZ(k) * 5e3)}`, E = new Map(), adj = new Map(), S0 = B.avatar.rest.bone_Neck.p, H0 = B.avatar.rest.bone_Head.p, pt = (k) => new V3().fromBufferAttribute(p, k);
+    for (let q = 0; q < ix.count; q += 3) for (const [e, f] of [[0, 1], [1, 2], [2, 0]]) { const a = ix.getX(q + e), b = ix.getX(q + f), A = key(a), C = key(b); if (A === C) continue; const n = A < C ? A + '|' + C : C + '|' + A; if (E.has(n)) E.set(n, null); else E.set(n, [a, b, A, C]); }
+    for (const e of E.values()) if (e) for (const [x, y, v] of [[e[2], e[3], e[0]], [e[3], e[2], e[1]]]) { if (!adj.has(x)) adj.set(x, { k: v, to: [] }); adj.get(x).to.push(y); }
+    let best = null; const seen = new Set(); for (const s of adj.keys()) { if (seen.has(s)) continue; const L = []; let x = s; while (x && !seen.has(x)) { seen.add(x); const o = adj.get(x); L.push(o.k); x = o.to.find((y) => !seen.has(y)); } if (L.length < 6) continue; const c = L.reduce((a, k) => a.add(pt(k)), new V3()).divideScalar(L.length), d = c.distanceTo(S0.clone().lerp(H0, .9)); if (!best || d < best.d) best = { L, c, d }; }
+    const { L, c } = best, u = new V3(); L.forEach((k, i) => { const a = pt(k).sub(c), b = pt(L[(i + 1) % L.length]).sub(c); u.add(a.cross(b)); }); u.normalize(); if (u.y < 0) u.negate(); const v = new V3().crossVectors(u, new V3(0, 0, 1)).normalize(), w = new V3().crossVectors(u, v), N = 40, rim = new Array(N).fill(0), mix = new Map();
+    L.forEach((k, i) => { const a = pt(k).sub(c), b = pt(L[(i + 1) % L.length]).sub(c); for (let q = 0; q < 12; q++) { _v.lerpVectors(a, b, q / 12); const x = _v.dot(v), y = _v.dot(w), s = Math.round((Math.atan2(y, x) / 6.28318 + 1) * N) % N; rim[s] = Math.max(rim[s], Math.hypot(x, y)); } for (let q = 0; q < 4; q++) { const n = top.attributes.skinIndex.getComponent(k, q), W = top.attributes.skinWeight.getComponent(k, q) / L.length; if (W) mix.set(n, (mix.get(n) || 0) + W); } }); for (let q = 0; q < N; q++) rim[q] ||= rim[(q + N - 1) % N] || .05;
+    return { B, i: 0, s: '', S: c, u, v, w, neck: true, size: 1, loop: rim, mix: [...mix], uni: B.avatar.uni.uNeck.value[1], line: (t) => c.clone().addScaledVector(u, t), meshes: B.avatar.head, inner: [], cut: null, heal: -1, bleed: 0, stump: null };
+  }
   // The cut end itself: a lumpy face of muscle ringed with skin, with broken bone and vessel ends standing out of it.
   face(A, J, dir, sleeve) {
-    const b = new Build(), c0 = A.S.clone().addScaledVector(A.u, J.cut), n = A.u.clone().multiplyScalar(dir), RN = 40, RR = 9, P = new V3(), rows = []; c0.add(A.line(J.cut).sub(c0).addScaledVector(A.u, -A.line(J.cut).sub(c0).dot(A.u)));
+    const b = new Build(), c0 = this.mid(A, J.cut), n = A.u.clone().multiplyScalar(dir), RN = 40, RR = 9, P = new V3(), rows = [];
     const on = (x, y, h) => c0.clone().addScaledVector(A.v, x).addScaledVector(A.w, y).addScaledVector(n, h), info = [J.cut, 0, 1], seed = rand(50), wob = (t, f) => Math.sin(t * f + seed) * .5 + Math.sin(t * f * 1.7 + seed * 2.3) * .5;
-    for (let r = 0; r <= RR; r++) { const row = [], k = r / RR; for (let s = 0; s < RN; s++) { const t = s / RN * 6.28318, edge = sleeve[s] * .985, x = Math.cos(t) * edge * k, y = Math.sin(t) * edge * k, lump = (Math.sin(x * 260 + seed) * Math.sin(y * 300 + seed) * .0032 + wob(t, 9) * .0022) * (k > .9 ? .4 : 1), h = .004 + lump + (1 - k * k) * .009 + (r === RR ? wob(t, 13) * .005 : 0);
+    for (let r = 0; r <= RR; r++) { const row = [], k = r / RR; for (let s = 0; s < RN; s++) { const t = s / RN * 6.28318, edge = sleeve[s] * (.992 - .03 * k * (r < RR)), x = Math.cos(t) * edge * k, y = Math.sin(t) * edge * k, lump = (Math.sin(x * 260 + seed) * Math.sin(y * 300 + seed) * .0032 + wob(t, 9) * .0022) * (k > .9 ? .4 : 1), h = .004 + lump + (1 - k * k) * .009 + (r === RR ? -.004 - Math.abs(wob(t, 13)) * .003 : 0);
         const fibre = Math.sin(t * 34 + k * 9) * .5 + .5, c = k > .93 ? A.B.avatar.skinTone.clone().lerp(ARTERY, .35) : k > .82 ? FAT.clone().lerp(FLESH, .3 + .5 * fibre * fibre) : FLESH.clone().lerp(MEAT, .75 * fibre + (Math.sin(t * 5 + seed) > .75 ? .4 : 0)); row.push(b.vert(on(x, y, h), P.copy(n).addScaledVector(A.v, Math.cos(t) * k * .5 + lump * 70).addScaledVector(A.w, Math.sin(t) * k * .5 - lump * 60).normalize(), c, info)); } rows.push(row); }
     for (let r = 0; r < RR; r++) for (let s = 0; s < RN; s++) { const s1 = (s + 1) % RN; b.x.push(rows[r][s], rows[r + 1][s], rows[r][s1], rows[r][s1], rows[r + 1][s], rows[r + 1][s1]); }
     // broken bone: a jagged ivory ring around red marrow
@@ -107,9 +117,18 @@ export class Gore {
     return b.geo();
   }
   // how wide the sleeve is all the way round at the cut
-  rim(A, J) { if (A.neck) return new Array(40).fill(.05); const G = A.meshes[0].geometry, p = G.attributes.position, a = G.attributes.arm, N = 40, out = new Array(N).fill(0), c = A.line(J.cut), sg = A.i ? 1 : -1; for (const win of [.03, .06]) for (let k = 0; k < p.count; k++) { const t = a.getX(k) * sg; if (t <= .001 || Math.abs(t - J.cut) > win) continue; _v.fromBufferAttribute(p, k).sub(c); const x = _v.dot(A.v), y = _v.dot(A.w), s = Math.round((Math.atan2(y, x) / 6.28318 + 1) * N) % N; if (win < .05 || !out[s]) out[s] = Math.max(out[s], Math.hypot(x, y)); }
-    const ok = out.filter((x) => x), mean = ok.reduce((x, y) => x + y, 0) / (ok.length || 1) || .045; let r = out.map((x) => x ? clamp(x, mean * .7, mean * 1.2) : mean); for (let n = 0; n < 3; n++) r = r.map((x, s) => (r[(s + N - 1) % N] + 2 * x + r[(s + 1) % N]) / 4); return r; }
-  boneM(A, J, out) { const k = A.B.index[`bone_${A.s}${J.bone}`]; return out.multiplyMatrices(A.B.sk.bones[k].matrixWorld, A.B.sk.boneInverses[k]); }
+  rim(A, J) {
+    if (A.loop) return A.loop;
+    const N = 40, out = new Array(N).fill(0), c = this.mid(A, J.cut), sg = A.i || A.neck ? 1 : -1, mix = new Map(), a = new V3(), b = new V3(); let tw = 0;
+    for (const m of A.meshes) { const G = m.geometry, p = G.attributes.position, T = G.attributes.arm, si = G.attributes.skinIndex, sw = G.attributes.skinWeight, ix = G.index, at = (e, f, o) => { const x = T.getX(e) * sg, y = T.getX(f) * sg, t = (J.cut - x) / (y - x); o.fromBufferAttribute(p, e).lerp(_x.fromBufferAttribute(p, f), t); for (const [v, w] of [[e, 1 - t], [f, t]]) for (let q = 0; q < 4; q++) { const W = sw.getComponent(v, q) * w; if (W) { const B = si.getComponent(v, q); mix.set(B, (mix.get(B) || 0) + W); tw += W; } } };
+      for (let q = 0; q < ix.count; q += 3) { const v = [ix.getX(q), ix.getX(q + 1), ix.getX(q + 2)], t = v.map((e) => T.getX(e) * sg - J.cut); if (v.some((e) => T.getX(e) * sg <= .001) || t.every((x) => x > 0) || t.every((x) => x <= 0)) continue; const P = [a, b]; let n = 0; for (const [e, f] of [[0, 1], [1, 2], [2, 0]]) if (t[e] > 0 !== t[f] > 0 && n < 2) at(v[e], v[f], P[n++]); if (n < 2) continue;
+        for (let u = 0; u <= 6; u++) { _v.lerpVectors(a, b, u / 6).sub(c); const x = _v.dot(A.v), y = _v.dot(A.w), l = Math.hypot(x, y), S = Math.round((Math.atan2(y, x) / 6.28318 + 1) * N) % N; if (l < .2) out[S] = Math.max(out[S], l); } } }
+    A.mix = [...mix].map(([B, w]) => [B, w / tw]).filter(([, w]) => w > .004); const ok = out.filter((x) => x), mean = ok.reduce((x, y) => x + y, 0) / (ok.length || 1) || .045; if (!ok.length) return out.fill(mean);
+    return out.map((x, q) => { if (x) return x; let l = 1, r = 1; while (!out[(q - l + N) % N]) l++; while (!out[(q + r) % N]) r++; return lerp(out[(q - l + N) % N], out[(q + r) % N], l / (l + r)); }); }
+  // the middle of the limb where a cut at T goes through
+  mid(A, t) { const c = A.line(t); return c.addScaledVector(A.u, t * A.size - c.clone().sub(A.S).dot(A.u)); }
+  // Moves with the skin around the cut, blended across bones the way the skin is.
+  boneM(A, J, out) { const S = A.B.sk, B = A.mix || [[A.B.index[`bone_${A.s}${J.bone}`], 1]]; out.elements.fill(0); let w0 = 0; for (const [k, w] of B) { _n.multiplyMatrices(S.bones[k].matrixWorld, S.boneInverses[k]); for (let q = 0; q < 16; q++) out.elements[q] += _n.elements[q] * w; w0 += w; } for (let q = 0; q < 16; q++) out.elements[q] /= w0; return out; }
 
   // ---- the saw -------------------------------------------------------------------------------------
   saw() {
@@ -140,6 +159,7 @@ export class Gore {
   }
   drop(p, v, r) { if (this.drops.length < 260) this.drops.push({ p: p.clone(), v: v.clone(), r, t: 0 }); }
   spray(p, dir, n, v0, v1, spread, r = .009) { for (let k = 0; k < n; k++) this.drop(_w.copy(p).addScaledVector(randDir(), .02), randDir().multiplyScalar(spread).add(dir).normalize().multiplyScalar(rand(v0, v1)), r * rand(.3, 1) * rand(.6, 1.5)); }
+  mist(p, k = 1) { this.fx.parts.smoke(p, .05 * k, 5, C(.36, .008, .016), 1.1, .16 * k); } // the fine red cloud a deep cut leaves in the air
   splat(x, y, z, r) { const S = this.splats[(Math.random() * 3) | 0]; S.i = (S.i + 1) % 70; S.list[S.i] = { x, y, z, r, a: rand(6.28), t: 0 }; }
   flow(dt) {
     let n = 0; const T = this.top0, G = this.at; for (const d of this.drops) { d.t += dt; d.v.y -= 9.8 * dt; d.p.addScaledVector(d.v, dt); const on = Math.abs(d.p.x - G.x) < T.x && Math.abs(d.p.z - G.z) < T.z && d.p.y < T.y && d.p.y - d.v.y * dt >= T.y - .02; if (on || d.p.y < .035) { if (d.r > .0045) this.splat(d.p.x, on ? T.y + .004 : .034, d.p.z, d.r * rand(5, 9) * (on ? .6 : 1.25)); continue; } if (d.t > 3) continue; const sp = d.v.length(); _q.setFromUnitVectors(_y, _v.copy(d.v).normalize()); this.dropM.setMatrixAt(n, _m.compose(d.p, _q, _v.set(d.r * .8, d.r * (1 + sp * .22), d.r * .8))); this.drops[n++] = d; }
@@ -151,10 +171,10 @@ export class Gore {
   chop(i, J) { return this.take(this.arms[i], J, true); }
   // A: which limb. J: where. saw: it was the saw, not a slash.
   take(A, J, saw, push) {
-    const i = A.i, { sound, parts } = this.fx, whole = !A.cut || A.heal > HEAL[3][2] || A.leg && A.heal > 1.5; this.say(`${saw ? '' : 'foe-'}cut-${A.neck ? 'neck' : `${i ? 'right' : 'left'}-${A.leg ? 'leg' : J.n}`}`); this.boneM(A, J, _m); let piece = null;
-    const at = A.line(J.cut).applyMatrix4(_m), out = A.u.clone().transformDirection(_m), rim = this.rim(A, J); if (whole) piece = this.sever(A, J, _m.clone(), rim, out, push);
-    if (A.stump) this.drop1(A); A.cut = J; A.heal = -1; A.stage = -1; A.bleed = 0; A.clear = false; A.stump = this.pair(this.face(A, J, 1, rim)); A.stump.children.forEach((m) => { m.matrixAutoUpdate = false; }); A.stump.matrixAutoUpdate = false;
-    if (!saw) { this.spray(at, out, 46, .8, 4.5, .7, .011); this.spray(at, new V3(0, 1, 0), 26, 1, 4, .6); sound.play('flesh_cut', { p: at, vol: 1.3 }); return piece; }
+    const i = A.i, { sound, parts } = this.fx, whole = !A.cut || A.heal > HEAL[3][2] || A.leg && A.heal > 1.5; this.say(`${saw ? '' : 'foe-'}cut-${A.neck ? 'neck' : `${i ? 'right' : 'left'}-${A.leg ? 'leg' : J.n}`}`); let piece = null;
+    const rim = this.rim(A, J); this.boneM(A, J, _m); const at = this.mid(A, J.cut).applyMatrix4(_m), out = A.u.clone().transformDirection(_m); if (whole) piece = this.sever(A, J, _m.clone(), rim, out, push);
+    if (A.stump) this.drop1(A); A.cut = J; A.heal = -1; A.fast = 0; A.stage = -1; A.bleed = 0; A.clear = false; A.stump = this.pair(this.face(A, J, 1, rim)); A.stump.children.forEach((m) => { m.matrixAutoUpdate = false; }); A.stump.matrixAutoUpdate = false;
+    this.mist(at, 1.6); if (!saw) { this.spray(at, out, 46, .8, 4.5, .7, .011); this.spray(at, new V3(0, 1, 0), 26, 1, 4, .6); sound.play('flesh_cut', { p: at, vol: 1.3 }); return piece; }
     sound.play('saw_cut', { p: this.at, vol: 1.6 }); this.haptic(i, 1, 600); this.haptic(1 - i, .4, 200); this.stain = Math.min(1, this.stain + .55);
     this.spray(at, new V3(0, 1, .3), 60, 1.5, 5.5, .55); this.spray(at, out, 40, .8, 3.5, .8, .012); this.spray(this.at.clone().setY(this.at.y + this.R), new V3(-1, .8, 0), 34, 2, 6, .25, .007); parts.smoke(at, .04, 5, C(.35, .01, .02), .9, .16); return piece;
   }
@@ -162,10 +182,10 @@ export class Gore {
   // Freezes the part that comes off into its own solid mesh and lets it fall.
   sever(A, J, M, rim, out, push) {
     const grp = new THREE.Group(), all = [], c = new V3(); let n = 0; for (const m of A.meshes) { const q = this.freeze(m, A, J); if (q) { all.push(q); c.add(q.c.multiplyScalar(q.n)); n += q.n; } } if (!n) return null; c.divideScalar(n); const feel = [];
-    for (const { g, m, P, T, sg } of all) { for (let k = 0; k < P.length; k += 3) { P[k] -= c.x; P[k + 1] -= c.y; P[k + 2] -= c.z; } g.setAttribute('position', new THREE.Float32BufferAttribute(P, 3)); const mk = (mir) => { const q = new THREE.Mesh(g, m.userData.loose(A.neck ? 0 : J.cut, mir)); q.frustumCulled = false; if (mir) q.renderOrder = 6; grp.add(q); }; mk(false); mk(true); for (let k = 0; k < P.length; k += 3 * Math.max(1, Math.floor(P.length / 3 * all.length / 36))) if (A.neck || T[k / 3] * sg > J.cut) feel.push(new V3(P[k], P[k + 1], P[k + 2])); }
+    for (const { g, m, P, T, sg } of all) { for (let k = 0; k < P.length; k += 3) { P[k] -= c.x; P[k + 1] -= c.y; P[k + 2] -= c.z; } g.setAttribute('position', new THREE.Float32BufferAttribute(P, 3)); const mk = (mir) => { const q = new THREE.Mesh(g, m.userData.loose(A.neck ? .5 : J.cut, mir)); q.frustumCulled = false; if (mir) q.renderOrder = 6; grp.add(q); }; mk(false); mk(true); for (let k = 0; k < P.length; k += 3 * Math.max(1, Math.floor(P.length / 3 * all.length / 36))) if (T[k / 3] * sg > J.cut) feel.push(new V3(P[k], P[k + 1], P[k + 2])); }
     const face = this.pair(this.face(A, J, -1, rim), {}, grp); face.matrixAutoUpdate = false; face.matrix.copy(M).premultiply(new THREE.Matrix4().makeTranslation(-c.x, -c.y, -c.z)); face.children.forEach((m) => { m.matrixAutoUpdate = false; });
     grp.position.copy(c); this.scene.add(grp); const v = out.clone().multiplyScalar(.7).add(new V3(rand(-.5, .5), 1.3, .3)); if (push) v.addScaledVector(push, rand(2, 3.5));
-    return this.loose({ g: grp, feel, at: A.line(J.cut).applyMatrix4(M).sub(c), v, w: randDir().multiplyScalar(4), t: 0, drip: 0 });
+    return this.loose({ g: grp, feel, at: this.mid(A, J.cut).applyMatrix4(M).sub(c), v, w: randDir().multiplyScalar(4), t: 0, drip: 0 });
   }
   loose(o) { this.pieces.push(o); if (this.pieces.length > 8) this.bin(this.pieces.shift()); return o; }
   // The same for straw: whole pieces of the practice dummy.
@@ -173,7 +193,7 @@ export class Gore {
     for (let k = 0; k < 40; k++) this.fx.parts.add({ p: at, v: randDir().multiplyScalar(rand(.5, 3)).add(_v.set(0, 1.5, 0)), c: C(.62, .46, .18), s: rand(.006, .016), s1: .004, kind: 2, g: 7, life: rand(.6, 1.5), drag: .8, st: .035 }); this.fx.sound.play('dummy_hit', { p: at, vol: .8, rate: 1.3 });
     return this.loose({ g, feel, at: at.clone().sub(c), v: new V3(rand(-.4, .4), 1.6, rand(-.4, .4)).addScaledVector(dir || _y, dir ? rand(2, 3.5) : 0), w: randDir().multiplyScalar(5), t: 0, straw: true, keep: true }); }
   freeze(top, A, J) {
-    const c = new V3(), any = A.neck, G = top.geometry, a = G.attributes.arm || ZEROS, uv = G.attributes.uv, nr = G.attributes.normal, ps = G.attributes.position, sk = G.attributes.skinp || ZEROS, sg = A.i ? 1 : -1, map = new Map(), P = [], N = [], U = [], T = [], K = [], X = []; let n = 0;
+    const c = new V3(), any = false, G = top.geometry, a = G.attributes.arm || ZEROS, uv = G.attributes.uv, nr = G.attributes.normal, ps = G.attributes.position, sk = G.attributes.skinp || ZEROS, sg = A.i || A.neck ? 1 : -1, map = new Map(), P = [], N = [], U = [], T = [], K = [], X = []; let n = 0;
     const add = (k) => { let q = map.get(k); if (q !== undefined) return q; q = P.length / 3; map.set(k, q); _v.fromBufferAttribute(ps, k); _w.fromBufferAttribute(nr, k).multiplyScalar(.01).add(_v); top.applyBoneTransform(k, _v); top.applyBoneTransform(k, _w); _v.applyMatrix4(top.matrixWorld); _w.applyMatrix4(top.matrixWorld).sub(_v).normalize(); P.push(_v.x, _v.y, _v.z); N.push(_w.x, _w.y, _w.z); U.push(uv.getX(k), uv.getY(k)); T.push(a.getX(k)); K.push(sk.getX(k)); return q; };
     for (let k = 0; k < G.index.count; k += 3) { const t = [0, 1, 2].map((q) => G.index.getX(k + q)); if (any || t.some((q) => a.getX(q) * sg > J.cut)) X.push(...t.map(add)); }
     for (let k = 0; k < T.length; k++) if (any || T[k] * sg > J.cut) { c.x += P[k * 3]; c.y += P[k * 3 + 1]; c.z += P[k * 3 + 2]; n++; } if (!n) return null; c.divideScalar(n);
@@ -193,12 +213,19 @@ export class Gore {
   // Called before the techniques: a hand that is not there cannot hold, punch or cast.
   input(hands, ce) {
     const both = hands[0].face2 > .5 && hands[1].face2 > .5, hurt = this.arms.filter((A) => A.cut && A.heal < 0); this.ce = ce;
+    if (both && !this.pressed && ce && this.time - (this.tapped ?? -9) < .75 && this.rapid()) this.tapped = -9; else if (both && !this.pressed) this.tapped = this.time;
     if (both && !this.pressed && hurt.length) { if (!ce) this.hint('Cursed Energy first: X + A'); else for (const A of hurt) this.regrow(A); } this.pressed = both;
     hands.forEach((h, i) => { h.gone = !!this.arms[i].cut; if (h.gone) h.grip = h.trigger = 0; });
   }
-  regrow(A) { if (!A.cut || A.heal >= 0) return; A.heal = 0; A.stage = -1; this.say(`heal-${A.i ? 'right' : 'left'}`); }
-  mend(B) { for (const A of [...B.arms, ...(B.legs || []), ...(B.neck ? [B.neck] : [])]) { A.cut = null; A.heal = -1; this.drop1(A); A.inner.forEach((m) => { m.visible = false; }); A.uni?.set(9, 9, 0, 0); } if (B.neck) B.avatar.showHead(true); }
-  whole() { for (const B of this.bodies) this.mend(B); for (const o of this.pieces) this.bin(o); this.pieces = []; }
+  // Pressed twice: everything that is missing comes back within a second.
+  rapid() {
+    const L = this.arms.filter((A) => A.cut), { sound, parts, shocks } = this.fx; if (!L.length && !this.heart?.open) return false; const c = this.avatar.look.name === 'sukuna' ? RED : BLUE, p = this.avatar.hips.clone().setY(this.avatar.hips.y + .35); this.say('rapid'); this.hint('Reverse Cursed Technique');
+    for (const A of L) { this.regrow(A); A.fast = Math.max(.1, HEAL[A.B.bare ? 3 : 4][2] - A.heal) / .95; } this.heart?.mend?.(true); sound.play('heal_fast', { p, vol: 1.6 }); this.haptic(0, 1, 500); this.haptic(1, 1, 500);
+    shocks.add('disc', p, c, .3, 5, .6); shocks.add('shell', p, WHITE, 1.6, .2, .3); shocks.add('flash', p, c, .3, 1.6, .5); parts.inflow(p, .6, 2, WHITE, 40, 12, .008); parts.smoke(p, .3, 8, C(.85, .9, .95), 1.2, .5); return true;
+  }
+  regrow(A) { if (!A.cut || A.heal >= 0) return; A.fast = 0; A.heal = 0; A.stage = -1; this.say(`heal-${A.i ? 'right' : 'left'}`); }
+  mend(B) { for (const A of [...B.arms, ...(B.legs || []), ...(B.neck ? [B.neck] : [])]) { A.cut = null; A.heal = -1; this.drop1(A); A.inner.forEach((m) => { m.visible = false; }); A.uni?.set(9, 9, 0, 0); } }
+  whole() { this.heart?.clear(); for (const B of this.bodies) this.mend(B); for (const o of this.pieces) this.bin(o); this.pieces = []; }
 
   // After the body is posed.
   update(dt) {
@@ -213,13 +240,13 @@ export class Gore {
       A.prev = now; if (!touch) A.clear = true;
       if (best && A.clear && this.sawG.visible) { const J = JOINTS.reduce((a, b) => Math.abs(b.at - best.t) < Math.abs(a.at - best.t) ? b : a); if (!A.cut || A.heal >= 0 || J.cut < A.cut.cut - .05) { this.chop(A.i, J); this.hint(this.ce ? 'Press B + Y to heal' : 'Heal: X + A, then B + Y'); } }
       if (!A.cut) continue;
-      const J = A.cut, h = A.heal; this.boneM(A, J, _m); const end = A.line(J.cut).applyMatrix4(_m), out = A.u.clone().transformDirection(_m); A.bleed += dt; if (A.stump) for (const m of [A.stump, ...A.stump.children]) { m.matrix.copy(m === A.stump ? ONE : _m); m.matrixWorldNeedsUpdate = true; }
+      const J = A.cut, h = A.heal; this.boneM(A, J, _m); const end = this.mid(A, J.cut).applyMatrix4(_m), out = A.u.clone().transformDirection(_m); A.bleed += dt; if (A.stump) for (const m of [A.stump, ...A.stump.children]) { m.matrix.copy(m === A.stump ? ONE : _m); m.matrixWorldNeedsUpdate = true; }
       if (h < 0) { // bleeding: hard pulses at first, then a steady drip
         const beat = Math.max(0, Math.sin(A.bleed * 9)) ** 3 * Math.exp(-A.bleed * .45); if (Math.random() < beat * dt * 110) this.spray(end, out, 3, 1, 3.4 * beat + .8, .22, .008); if (Bd.doll && Bd.auto() && A.bleed > 1.3) this.regrow(A); if ((A.dr = (A.dr || 0) - dt) < 0) { A.dr = .11 + Math.min(.25, A.bleed * .02); this.drop(end.clone().addScaledVector(out, .02), out.clone().multiplyScalar(.3), rand(.006, .011)); }
         A.uni.set(J.cut, J.cut, 0, 2); A.inner.forEach((m) => { m.visible = false; }); continue;
       }
       if (me && !this.ce) { this.hint('Cursed Energy: X + A'); A.own.uGlow.value = .15; continue; } // the energy is what heals: without it, it waits
-      A.heal += dt * Bd.rate; const F = HEAL.map(([, a, b]) => J.cut - .012 + (TIP - J.cut + .03) * smooth(a, b, A.heal)), f = A.own.uFront.value; f.set(F[0], F[1], F[2], F[3]); A.own.uBase.value = J.cut; A.own.uGlow.value = 1; A.inner.forEach((m) => { m.visible = true; }); A.uni.set(F[3], F[4], 1, 1);
+      A.heal += dt * (A.fast || Bd.rate); if (A.fast && Math.random() < dt * 60) { const q = P[1].clone().lerp(P[2], Math.random()); parts.smoke(q, .04, 1, C(.9, .93, .96), .5, .12); parts.add({ p: q.addScaledVector(randDir(), .05), v: randDir().multiplyScalar(.8), c: WHITE, s: .008, life: .35, st: .04 }); } const F = HEAL.map(([, a, b]) => J.cut - .012 + (TIP - J.cut + .03) * smooth(a, b, A.heal)), f = A.own.uFront.value; f.set(F[0], F[1], F[2], F[3]); A.own.uBase.value = J.cut; A.own.uGlow.value = 1; A.inner.forEach((m) => { m.visible = true; }); A.uni.set(F[3], F[4], 1, 1);
       const st = HEAL.reduce((a, [, t0], k) => A.heal >= t0 ? k : a, -1); if (st !== A.stage) { A.stage = st; this.say(HEAL[st][0]); sound.play(st === 0 ? 'heal_bone' : st < 4 ? 'heal_flesh' : 'heal_cloth', { p: end, vol: 1.1, rate: st === 1 ? 1.35 : st === 3 ? .85 : 1, gap: .1 }); if (me) this.haptic(A.i, .6, 160); }
       if (A.stump && F[3] > J.cut + .02) this.drop1(A);
       // where the growth has reached, in the world
@@ -229,9 +256,9 @@ export class Gore {
     }
   }
   // legs and neck of a cut-up opponent
-  legs(Bd, dt) { for (const A of [...Bd.legs, Bd.neck]) { if (!A.cut) continue; const J = A.cut; this.boneM(A, J, _m); const end = A.line(J.cut).applyMatrix4(_m), out = A.u.clone().transformDirection(_m); A.bleed += dt; if (A.stump) for (const m of [A.stump, ...A.stump.children]) { m.matrix.copy(m === A.stump ? ONE : _m); m.matrixWorldNeedsUpdate = true; }
+  legs(Bd, dt) { for (const A of [...Bd.legs, Bd.neck]) { if (!A.cut) continue; const J = A.cut; this.boneM(A, J, _m); const end = this.mid(A, J.cut).applyMatrix4(_m), out = A.u.clone().transformDirection(_m); A.bleed += dt; if (A.stump) for (const m of [A.stump, ...A.stump.children]) { m.matrix.copy(m === A.stump ? ONE : _m); m.matrixWorldNeedsUpdate = true; }
       if (A.heal < 0) { if (Bd.quiet) continue; const beat = Math.max(0, Math.sin(A.bleed * 9)) ** 3 * Math.exp(-A.bleed * .4); if (Math.random() < beat * dt * (A.neck ? 190 : 110)) this.spray(end, out, 4, 1, (A.neck ? 5 : 3.4) * beat + .8, .2, .009); A.uni?.set(J.cut, J.cut, 0, 2); if (!A.neck && Bd.auto() && A.bleed > 1.3) A.heal = 0; continue; }
       A.heal += dt; const f = J.cut + (.82 - J.cut) * smooth(0, 2.4, A.heal); A.uni.set(f, f, 1, 1); if (A.stump && A.heal > .25) this.drop1(A); if (Math.random() < dt * 20) this.fx.parts.flame(end.clone(), new V3(0, .6, 0), .03, .3, BLUE, 1, .4); if (A.heal > 2.5) { A.cut = null; A.heal = -1; A.uni.set(9, 9, 0, 0); this.say('foe-leg-back'); } } }
 }
 const ZEROS = { getX: () => 0 };
-const ZERO = new THREE.Matrix4().makeScale(0, 0, 0), ONE = new THREE.Matrix4(), _m = new THREE.Matrix4(), _v = new V3(), _w = new V3(), _x = new V3(), _q = new Q4(), _y = new V3(0, 1, 0);
+const ZERO = new THREE.Matrix4().makeScale(0, 0, 0), ONE = new THREE.Matrix4(), _m = new THREE.Matrix4(), _n = new THREE.Matrix4(), _v = new V3(), _w = new V3(), _x = new V3(), _q = new Q4(), _y = new V3(0, 1, 0);
