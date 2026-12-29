@@ -110,7 +110,7 @@ const GOJO = ({ head, line }) => {
   head('Dismantle', '#ff6a5c'); line('Point two fingers ahead and hold them there.');
   head('Cleave', '#ff6a5c'); line('Flick your two fingers. It cuts the way you flick,'); line('and takes off arms, legs and heads.');
   head('X slash', '#ff6a5c'); line('Hold both grips and cross your hands in front of you.');
-  head('World Cutting Slash', '#ff6a5c'); line('Hold grip on one hand and swing it. It cuts the way you'); line('swing, through everything in front of you.');
+  head('World Cutting Slash', '#ff6a5c'); line('Hold grip on one hand and swing it. It cuts the way you'); line('swing, and cuts anyone in half. Nothing heals it.');
   head('Grab', '#ff6a5c'); line('Grip someone by the head and pull to rip it off.'); line('Grip the body to hold them, then hit with a palm.');
   head('Flame Arrow', '#ffb45e'); line('1. Hold two fingers up on one hand.'); line('2. Grab those fingers with the other hand (grip).'); line('3. Smash your hands together twice.'); line('4. Hold grip, pull that hand back, and let go.');
   head('Malevolent Shrine', '#ff6a5c'); line('Hold both triggers and press your hands together.'); line('Do it again to end it early.');

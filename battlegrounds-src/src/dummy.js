@@ -107,7 +107,7 @@ export class Dummy {
     const ms = got.map((q) => q[0].clone()); got.forEach((q) => { q.off = true; q[0].visible = false; }); this.mend = 7; if (/hi|kn/.test(key)) { this.lame = true; this.knock(); } return gore.straw(ms, this.p[at[take[0]]], dir);
   }
   behead(gore, dir) { if (this.headless) return null; this.headless = true; this.head.visible = false; const h = this.head.clone(); h.visible = true; return gore.straw([h], this.p[at.neck], dir); }
-  whole() { this.mend = 0; this.lame = this.headless = false; for (const q of this.parts) q.off = false; this.show(!this.gone); }
+  whole() { this.split = false; this.mend = 0; this.lame = this.headless = false; for (const q of this.parts) q.off = false; this.show(!this.gone); }
   cut(p, ax, dir, fx) { for (let i = 0; i < 7; i++) fx.parts.add({ p, v: new V3(rand(-1, 1), rand(0, 2), rand(-1, 1)).addScaledVector(dir, rand(1, 4)), c: STRAW, s: rand(.006, .014), s1: .004, kind: 2, g: 7, life: rand(.5, 1.1), drag: .8, st: .03 }); }
   shove(pos, dir, v) { this.p.forEach((p, i) => { this.o[i].addScaledVector(dir, -v * clamp(1.2 - p.distanceTo(pos)) / 120); }); }
   launch(dir, v) { this.knock(); this.p.forEach((p, i) => { this.o[i].copy(p).addScaledVector(dir, -v * rand(.88, 1.12) / 120); }); }
@@ -157,7 +157,7 @@ export class Dummy {
     this.center.set(0, 0, 0); this.p.forEach((q) => this.center.add(q)); this.center.divideScalar(this.p.length);
     this.hit.value *= Math.exp(-4.5 * dt);
     if (this.dead) { this.deadT += dt; if (this.wait) this.deadT = Math.min(this.deadT, 2);
-      if (!this.gone && this.deadT > 2.8) { this.show(false); if (this.onGone) this.onGone(); } if (this.deadT > 5.5) { this.dead = false; this.hp = this.max; this.gone = false; this.whole(); if (this.onReturn) this.onReturn(); } }
+      if (!this.gone && this.deadT > 2.8) { this.show(false); if (this.onGone) this.onGone(); } if (this.deadT > (this.split ? 8 : 5.5)) { this.dead = false; this.hp = this.max; this.gone = false; this.whole(); if (this.onReturn) this.onReturn(); } }
     else if (this.frozen) this.rest = 0; else if (this.state === 'down') {
       this.rest = (this._sp || 0) < .5 ? this.rest + dt : 0;
       if (this.lame) this.rest = Math.min(this.rest, 1);

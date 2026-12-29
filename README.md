@@ -32,7 +32,7 @@ Every sound is original and made by `battlegrounds-src/make_sfx.py`.
 The code is in `battlegrounds-src/`. Run `npm install` and `npm run build` there to rebuild `game.js`. Charge times, pull and push strength are in `TUNE` in `src/powers.js`.
 
 - **Malevolent Shrine:** with Cursed Energy on, hold both triggers and press your hands together. The shrine rises out of black water and everything around you is slashed for 26 seconds. Do it again to end it early.
-- **World Cutting Slash:** with Cursed Energy on, hold grip on one hand and swing it. It cuts the way you swing, through everything in front of you.
+- **World Cutting Slash:** with Cursed Energy on, hold grip on one hand and swing it. It cuts the way you swing. Anyone it touches is cut in half in one hit, and nothing heals it.
 - **Rip your heart out (for show):** hold grip for a flat hand, push it into your chest and pull it out. Trigger crushes the heart, letting go drops it. The hole closes by itself.
 - **Rapid healing (both characters):** press B and Y twice quickly to heal everything in one second.
 

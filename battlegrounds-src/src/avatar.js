@@ -141,7 +141,7 @@ export class Avatar {
         vertexShader: VERT, fragmentShader: FRAG, side: THREE.DoubleSide, ...extra,
         uniforms: { ...world, ...this.uni, map: { value: src.map }, shade: { value: shades[kind] }, uArm: leg ? this.uni.uLeg : face ? this.uni.uNeck : this.uni.uArm, uMirrorX: { value: mirrorX } },
       });
-      m.userData.loose = (keep, mir) => { const q = make(mir ? MIRROR_X : -100, mir ? { stencilWrite: true, stencilRef: 1, stencilFunc: THREE.EqualStencilFunc } : {}); q.vertexShader = LOOSE; q.uniforms.uKeep = { value: keep }; return q; }; // a part that has come off
+      m.userData.kind = src.name; m.userData.loose = (keep, mir) => { const q = make(mir ? MIRROR_X : -100, mir ? { stencilWrite: true, stencilRef: 1, stencilFunc: THREE.EqualStencilFunc } : {}); q.vertexShader = LOOSE; q.uniforms.uKeep = { value: keep }; return q; }; // a part that has come off
       m.material = make(-100); m.frustumCulled = false;
       if (/Accessory|Hair/.test(src.name)) this.head.push(m);
       if (opt.plain) continue;

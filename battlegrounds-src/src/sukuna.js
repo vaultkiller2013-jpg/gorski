@@ -1,6 +1,7 @@
 import * as THREE from 'three';
 import { world, addEnergy, NOISE_GLSL, V3, Q4, clamp, lerp, rand, randDir, smooth, damp, HALF } from './shared.js';
 import { RED, WHITE, FIRE } from './vfx.js';
+import { halve } from './split.js';
 
 export const ST = {
   aimWait: .22, rate: 15, speed: 46, barrage: 13,   // dismantle: seconds of pointing before it starts, slashes a second, metres a second, damage each
@@ -12,7 +13,7 @@ export const ST = {
   arrow: 950, arrowSpeed: 36, fireLife: 16,
 };
 const EMBER = new THREE.Color(1, .55, .08), LAVA = new THREE.Color(1, .16, .02), SMOKE = new THREE.Color(.09, .04, .035), DUST = new THREE.Color(.62, .55, .42);
-const _v = new V3(), _w = new V3(), _m = new THREE.Matrix4(), _q = new Q4(), UP = new V3(0, 1, 0);
+const STRAWC = new THREE.Color(.62, .46, .18), _v = new V3(), _w = new V3(), _m = new THREE.Matrix4(), _q = new Q4(), UP = new V3(0, 1, 0);
 
 // ---- the slashes: flat black slivers with a pale edge, pointed at both ends --------------------------------
 const MAXS = 150;
@@ -142,8 +143,15 @@ export class Sukuna {
       if (big && f.kind < 3 && P.beat) { addEnergy(p, RED, .6, 2, -1); this.sl.add(p.clone().addScaledVector(f.d, -.25), f.ax, f.half * rand(.7, .95), f.half * .06, .16, { tone: .5, bulge: 0, bend: 0 }); parts.sparks(_v.copy(p).addScaledVector(f.ax, rand(-1, 1) * f.half * .8), 1, 1, 4, .007, .3); if (!f.scar || f.t - f.scar > .055) { const low = p.y - Math.abs(f.ax.y) * f.half; if (low < .5) { f.scar = f.t; P.fx.scars.slash(p, f.d, f.half * .55, RED); } } }
       let stop = false; P.each((D) => { if (stop || D.gone || f.hit?.includes(D)) return;
         if (!big) { if (D.near(p).d > .2 && D.near(_v.copy(p).addScaledVector(f.d, -ST.speed * dt * .5)).d > .2) return; stop = true; this.marks(p, f.d, 1 + (Math.random() < .5)); if (D.dead) return; D.dot = (D.dot || 0) + ST.barrage; if (P.clock - (D.dotAt || 0) > .26) { D.dotAt = P.clock; P.hit(D.dot); D.dot = 0; } D.cut(p.clone(), f.ax, f.d, P.fx); D.flash(RED, .22); D.shove(p, f.d, .7); sound.play('flesh_cut', { p, vol: .35, rate: rand(1.3, 1.8), gap: .09 }); if (P.log.at(-1)?.e !== 'dismantle-hit') P.say('dismantle-hit'); return; }
-        const c = _w.copy(D.center).sub(p), fwd = c.dot(f.d); if (fwd > .12 || fwd < -1.2) return; c.addScaledVector(f.d, -fwd); const N = new V3().crossVectors(f.ax, f.d).normalize(); if (Math.abs(c.dot(N)) > .95 || Math.abs(c.dot(f.ax)) > f.half + .35) return; f.hit.push(D); this.slice(D, f, p); });
+        const c = _w.copy(D.center).sub(p), fwd = c.dot(f.d); if (fwd > .12 || fwd < -1.2) return; c.addScaledVector(f.d, -fwd); const N = new V3().crossVectors(f.ax, f.d).normalize(); if (Math.abs(c.dot(N)) > (f.kind === 3 ? 1.3 : .95) || Math.abs(c.dot(f.ax)) > f.half + .35) return; f.hit.push(D); if (f.kind === 3) this.part(D, f, N); else this.slice(D, f, p); });
       if (stop) { f.s.off = true; return false; } return true; });
+  }
+  // The World Cutting Slash: whoever it meets is cut in two. Nothing heals that.
+  part(D, f, N) {
+    const P = this.P, { shocks, sound, parts } = P.fx, off = clamp(_v.copy(f.s.p).sub(D.center).dot(N), -.22, .22), at = D.center.clone().addScaledVector(N, off), was = D.dead; if (N.y < 0) N.negate().normalize(); if (N.dot(_v.copy(at).sub(D.center)) !== 0) at.copy(D.center).addScaledVector(N, clamp(_v.copy(at).sub(D.center).dot(N), -.22, .22));
+    D.tug = null; if (P.hold && P.dummy === D) { D.release(); P.hold = null; } let H = null; try { H = halve(D, P.gore, at, N, f.ax, f.d); } catch (e) { console.error('split', e); } if (!was) { P.hit(9999, '#ff4a3c'); } if (!H) { this.slice(D, f, f.s.p); return; } P.say('halved');
+    for (const l of H.loops) { this.sl.add(l.p, f.ax, l.size * 2.4, .035, .5, { tone: 1, bulge: 0, bend: 0 }); if (D.avatar) { P.gore.spray(l.p, f.d, 26, 1, 5, .6, .012); P.gore.spray(l.p, UP, 16, .8, 3.4, .9, .010); P.gore.mist(l.p, 2.2); } else for (let k = 0; k < 24; k++) parts.add({ p: l.p, v: randDir().multiplyScalar(rand(.5, 3)), c: STRAWC, s: rand(.006, .016), s1: .004, kind: 2, g: 7, life: rand(.6, 1.5), drag: .8, st: .035 }); }
+    sound.play('rip', { p: at, vol: 1.5, rate: .8 }); sound.play('flesh_cut', { p: at, vol: 1.3 }); sound.play('thump', { p: at, vol: 1.3 }); P.both(1, 260); P.fx.freeze = Math.max(P.fx.freeze, .12); shocks.add('flash', at, RED, .2, 1.8, .25);
   }
   slice(D, f, p) {
     const P = this.P, { shocks, sound, parts } = P.fx, at = D.center.clone().setY(D.center.y + .2), was = D.dead; let off = 0; for (const { l, t } of this.through(D, p, f.ax, f.d, f.half, f.kind === 3 ? 6 : 2)) if (D.lop(l.key, t, P.gore, f.d)) { off++; P.say('lopped-' + l.key.slice(0, 2)); if (l.key === 'neck') P.later(.01, () => P.each((q) => { if (q === D) P.hit(9999, '#ff4a3c'); })); }
