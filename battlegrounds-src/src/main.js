@@ -18,7 +18,7 @@ addEventListener('resize', () => { if (renderer.xr.isPresenting) return; camera.
 const land = buildWorld(scene); buildSign(scene);
 const fx = { parts: new Particles(scene), arcs: new Arcs(scene), shocks: new Shocks(scene), sound: new Sound() };
 const dummy = new Dummy(scene, new V3(0, 0, -.8));
-dummy.onLand = (p, v) => { if (v > 4) { fx.parts.smoke(p, .1, 2, new THREE.Color(.6, .53, .4), 1.2, .3); fx.parts.chips(p, .3, 4, 2, 1.2); fx.sound.boom(.16, 110, 50, .2, 700); } };
+dummy.onLand = (p, v) => { if (v > 4) { fx.parts.smoke(p, .1, 2, new THREE.Color(.6, .53, .4), 1.2, .3); fx.parts.chips(p, .3, 4, 2, 1.2); fx.sound.play('dummy_land', { p, vol: clamp(v / 12, .2, .9), rate: .85 + Math.random() * .35, gap: .09 }); } };
 
 // ---- controllers -----------------------------------------------------------------------------
 const src = [null, null], grips = [null, null];
@@ -94,7 +94,7 @@ function frame(now) {
   const dt = clamp((now - last) / 1000, .001, .05); last = now; world.uTime.value += dt; beginEnergy();
   const xr = renderer.xr.isPresenting; if (xr) readXR(dt); else simulate(dt);
   camera.getWorldPosition(camP); if (xr) camP.copy(pose.head.p);
-  powers.update(dt, pose.hands, pose.head.p); avatar.update(dt, pose, powers.out, camP);
+  if (xr) fx.sound.listen(pose.head.p, pose.head.q); else fx.sound.listen(camera.getWorldPosition(_x), camera.getWorldQuaternion(_q)); powers.update(dt, pose.hands, pose.head.p); avatar.update(dt, pose, powers.out, camP);
   dummy.update(dt, pose.head.p); fx.parts.update(dt); fx.arcs.update(dt, camP); fx.shocks.update(dt);
   land.blobs[0].set(avatar.hips.x, avatar.hips.z, .55, .5); const c = dummy.center; land.blobs[1].set(c.x, c.z, .5 + c.y * .22, clamp(.62 - c.y * .16, 0, .6));
   renderer.render(scene, camera);

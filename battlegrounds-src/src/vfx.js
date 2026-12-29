@@ -156,16 +156,38 @@ export class Shocks {
   update(dt) { for (const s of this.pool) { if (!s.m || !s.m.visible) continue; s.t += dt; const k = s.t / s.life; if (k >= 1) { s.m.visible = false; continue; } s.u.uK.value = k; s.m.scale.setScalar(s.r0 + (s.r1 - s.r0) * (s.r1 > s.r0 ? 1 - (1 - k) ** 2.6 : k * k)); } }
 }
 
-// ---- sound, all synthesised -----------------------------------------------------------------------
+// ---- sound: files made by make_sfx.py, placed where they happen --------------------------------------
+const ONE = ['blue_form', 'blue_grab', 'blue_throw', 'blue_end', 'red_charge', 'red_burst', 'red_fizzle', 'clash', 'dummy_hit', 'dummy_land'], LOOPS = ['blue_gather', 'blue_pull'];
 export class Sound {
-  start() { if (this.ctx) { this.ctx.resume(); return; } const C = window.AudioContext || window.webkitAudioContext; if (!C) return; const c = this.ctx = new C();
-    this.out = c.createDynamicsCompressor(); this.vol = c.createGain(); this.vol.gain.value = .55; this.vol.connect(this.out); this.out.connect(c.destination);
-    const n = this.noise = c.createBuffer(1, c.sampleRate * 2, c.sampleRate), d = n.getChannelData(0); for (let i = 0; i < d.length; i++) d[i] = Math.random() * 2 - 1;
-    this.hum = { blue: this._hum(70, 'sine', 260), red: this._hum(110, 'sawtooth', 500) }; }
-  _hum(f, type, cut) { const c = this.ctx, g = c.createGain(); g.gain.value = 0; const lp = c.createBiquadFilter(); lp.type = 'lowpass'; lp.frequency.value = cut; lp.connect(g); g.connect(this.vol);
-    const o = [1, 1.503].map((k) => { const x = c.createOscillator(); x.type = type; x.frequency.value = f * k; x.connect(lp); x.start(); return x; }); const s = c.createBufferSource(); s.buffer = this.noise; s.loop = true; const ng = c.createGain(); ng.gain.value = .35; s.connect(ng); ng.connect(lp); s.start(); return { g, o, lp, f, cut }; }
-  level(k, v, pitch = 1) { if (!this.ctx) return; const h = this.hum[k], t = this.ctx.currentTime; h.g.gain.setTargetAtTime(v, t, .06); h.o[0].frequency.setTargetAtTime(h.f * pitch, t, .05); h.o[1].frequency.setTargetAtTime(h.f * 1.503 * pitch, t, .05); h.lp.frequency.setTargetAtTime(h.cut * pitch * 1.5, t, .05); }
-  boom(v = 1, f0 = 150, f1 = 28, len = 1.1, cut = 2600) { if (!this.ctx) return; const c = this.ctx, t = c.currentTime, o = c.createOscillator(), g = c.createGain(); o.frequency.setValueAtTime(f0, t); o.frequency.exponentialRampToValueAtTime(f1, t + len * .5); g.gain.setValueAtTime(v, t); g.gain.exponentialRampToValueAtTime(.001, t + len); o.connect(g); g.connect(this.vol); o.start(t); o.stop(t + len);
-    const s = c.createBufferSource(), lp = c.createBiquadFilter(), ng = c.createGain(); s.buffer = this.noise; lp.type = 'lowpass'; lp.frequency.setValueAtTime(cut, t); lp.frequency.exponentialRampToValueAtTime(90, t + len); ng.gain.setValueAtTime(v * .7, t); ng.gain.exponentialRampToValueAtTime(.001, t + len); s.connect(lp); lp.connect(ng); ng.connect(this.vol); s.start(t); s.stop(t + len); }
-  whoosh(v = .5, up = true) { if (!this.ctx) return; const c = this.ctx, t = c.currentTime, s = c.createBufferSource(), b = c.createBiquadFilter(), g = c.createGain(); s.buffer = this.noise; b.type = 'bandpass'; b.Q.value = 2.5; b.frequency.setValueAtTime(up ? 250 : 1700, t); b.frequency.exponentialRampToValueAtTime(up ? 1700 : 200, t + .45); g.gain.setValueAtTime(.001, t); g.gain.linearRampToValueAtTime(v, t + .12); g.gain.exponentialRampToValueAtTime(.001, t + .55); s.connect(b); b.connect(g); g.connect(this.vol); s.start(t); s.stop(t + .6); }
+  constructor() {
+    this.buf = {}; this.loops = {}; this.last = {}; this.log = [];
+    this.raw = [...ONE.map((n) => [n, `assets/sfx/${n}.mp3`]), ...LOOPS.map((n) => [n, `assets/sfx/${n}.wav`])]
+      .map(([n, u]) => [n, fetch(u).then((r) => { if (!r.ok) throw new Error(u); return r.arrayBuffer(); }).catch((e) => { console.error('sound', e); return null; })]);
+  }
+  start() { // browsers only allow audio after a press
+    if (this.ctx) { this.ctx.resume(); return; } const C = window.AudioContext || window.webkitAudioContext; if (!C) return; const c = this.ctx = new C();
+    const lim = c.createDynamicsCompressor(); lim.threshold.value = -9; lim.ratio.value = 6; lim.attack.value = .002; lim.release.value = .18;
+    this.vol = c.createGain(); this.vol.gain.value = .9; this.vol.connect(lim); lim.connect(c.destination);
+    for (const [n, p] of this.raw) p.then((b) => b && c.decodeAudioData(b)).then((b) => { if (b) this.buf[n] = b; }).catch((e) => console.error('sound', n, e));
+  }
+  _at(p) { const n = this.ctx.createPanner(); n.panningModel = 'HRTF'; n.distanceModel = 'inverse'; n.refDistance = 1.4; n.rolloffFactor = .75; this._move(n, p); n.connect(this.vol); return n; }
+  _move(n, p) { if (n.positionX) { n.positionX.value = p.x; n.positionY.value = p.y; n.positionZ.value = p.z; } else n.setPosition(p.x, p.y, p.z); }
+  listen(p, q) {
+    if (!this.ctx) return; const l = this.ctx.listener, f = _a.set(0, 0, -1).applyQuaternion(q), u = _b.set(0, 1, 0).applyQuaternion(q);
+    if (l.positionX) { l.positionX.value = p.x; l.positionY.value = p.y; l.positionZ.value = p.z; l.forwardX.value = f.x; l.forwardY.value = f.y; l.forwardZ.value = f.z; l.upX.value = u.x; l.upY.value = u.y; l.upZ.value = u.z; }
+    else { l.setPosition(p.x, p.y, p.z); l.setOrientation(f.x, f.y, f.z, u.x, u.y, u.z); }
+  }
+  // p: where it happens (leave out to fill the whole space). Returns a handle that can move and stop it.
+  play(name, { p = null, vol = 1, rate = 1, from = 0, gap = 0 } = {}) {
+    const c = this.ctx, b = this.buf[name]; if (!c || !b || c.currentTime - (this.last[name] ?? -9) < gap) return null; this.last[name] = c.currentTime;
+    const s = c.createBufferSource(), g = c.createGain(); s.buffer = b; s.playbackRate.value = rate; g.gain.value = vol; s.connect(g); const pan = p && this._at(p); g.connect(pan || this.vol); s.start(0, from);
+    s.onended = () => { g.disconnect(); if (pan) pan.disconnect(); }; this.log.push(name); if (this.log.length > 60) this.log.shift();
+    return { move: (q) => pan && this._move(pan, q), stop: (t = .06) => { g.gain.setTargetAtTime(0, c.currentTime, t / 3); s.stop(c.currentTime + t * 2); } };
+  }
+  // Keeps a loop running at this loudness and place; 0 fades it out.
+  loop(name, vol, p, rate = 1) {
+    const c = this.ctx, b = this.buf[name]; if (!c || !b) return; let l = this.loops[name];
+    if (!l) { if (vol <= 0) return; const s = c.createBufferSource(), g = c.createGain(), pan = this._at(p); s.buffer = b; s.loop = true; g.gain.value = 0; s.connect(g); g.connect(pan); s.start(); l = this.loops[name] = { s, g, pan, v: 0 }; }
+    if (vol > 0) this._move(l.pan, p); if (vol !== l.v) { l.g.gain.setTargetAtTime(vol, c.currentTime, vol > l.v ? .05 : .09); l.v = vol; } if (vol > 0) l.s.playbackRate.setTargetAtTime(rate, c.currentTime, .08);
+  }
 }
