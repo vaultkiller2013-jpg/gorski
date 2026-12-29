@@ -2,15 +2,15 @@ import * as THREE from 'three';
 import { world, addEnergy, V3, clamp, lerp, rand, randDir, smooth, damp, HALF } from './shared.js';
 import { Orb3D, BLUE, RED, WHITE } from './vfx.js';
 
-export const PURPLE = new THREE.Color(.55, .13, 1);
+export const PURPLE = new THREE.Color(.56, .1, 1);
 const PALE = new THREE.Color(.85, .7, 1), DUST = new THREE.Color(.5, .42, .5);
 export const PT = { settle: .3, redAt: 0, blueAt: 1.1, mergeAt: 2.2, done: 4.8, together: .2, shotSpeed: 27, hold: 25 };
 
 // Hollow Purple: made between joined hands and flicked, or set off by hitting a hanging Blue with Maximum Red.
 export class Purple {
   constructor(scene, P, land) {
-    this.P = P; this.land = land; this.r = new Orb3D(scene, RED, -1); this.b = new Orb3D(scene, BLUE, 1); this.o = new Orb3D(scene, PURPLE, 1); this.boom = new Orb3D(scene, PURPLE, -1); this.bolt = new Orb3D(scene, RED, -1); this.boom.disks.forEach((d) => { d.visible = false; });
-    this.state = null; this.t = 0; this.wait = 0; this.pos = new V3(); this.rp = new V3(); this.bp = new V3(); this.flick = [0, 0]; this.fresh = [false, false]; this.shots = []; this.nukes = []; this.ending = null; this.scorch = 0; this.join = 0;
+    this.P = P; this.land = land; this.r = new Orb3D(scene, RED, -1); this.b = new Orb3D(scene, BLUE, 1); this.o = new Orb3D(scene, PURPLE, 1, 2); this.boom = new Orb3D(scene, PURPLE, -1, 2); this.bolt = new Orb3D(scene, RED, -1); this.boom.disks.forEach((d) => { d.visible = false; });
+    this.state = null; this.t = 0; this.wait = 0; this.pos = new V3(); this.rp = new V3(); this.bp = new V3(); this.flick = [0, 0]; this.fresh = [false, false]; this.shots = []; this.nukes = []; this.ending = null; this.scorch = 0; this.scar = 0; this.join = 0;
   }
   get busy() { return this.state === 'make' || this.state === 'ready'; }
   cancel(quiet) { const { parts, sound } = this.P.fx; if (!this.busy) return; if (this.snd) { this.snd.stop(.15); this.snd = null; } if (!quiet) sound.play('red_fizzle', { p: this.pos }); parts.outflow(this.pos, .1, PURPLE, 60, 3, .01, .5); this.state = null; this.P.say('purple-cancelled'); }
@@ -18,7 +18,7 @@ export class Purple {
   // Runs before the other techniques, so joined hands never start a Red or a Blue.
   update(dt, hands, head) {
     const P = this.P, { parts, arcs, shocks, sound } = P.fx, K = P.kin, mid = K[0].palm.clone().add(K[1].palm).multiplyScalar(.5), f = P.flat, right = _r.set(-f.z, 0, f.x), beat = P.beat;
-    const trig = hands.every((h) => h.trigger > .5), close = K[0].palm.distanceTo(K[1].palm) < PT.together * (this.state === 'make' ? 1.8 : 1); let loop = 0;
+    const trig = hands.every((h) => h.trigger > .5 && h.grip < .5), close = K[0].palm.distanceTo(K[1].palm) < PT.together * (this.state === 'make' ? 1.8 : 1); let loop = 0;
     this.near = trig && close; this.flick = this.flick.map((v) => Math.max(0, v - dt));
     if (!this.state) { this.wait = this.near && P.ce && !P.hold && !P.blues.some((b) => b.on && b.state === 'held') ? this.wait + dt : 0; if (this.near && !P.ce) P.needCE(); if (this.wait > PT.settle) { this.state = 'make'; this.t = 0; this.lost = 0; this.wait = 0; this.said = 0; this.snd = sound.play('purple_charge', { rate: 4.8 / PT.done, vol: 1.1 }); P.say('purple-start'); } }
     this.join = lerp(this.join, this.state === 'make' ? 1 : 0, damp(10, dt));
@@ -45,7 +45,7 @@ export class Purple {
     } else { this.r.set(this.rp, 0, 0, dt); this.b.set(this.bp, 0, 0, dt); if (!this.shots.length) this.o.set(this.pos, 0, 0, dt); }
 
     this.fly(dt); this.blow(dt); if (this.shots.some((s) => s.purple)) loop = 1; sound.loop('purple_loop', loop, this.shots.find((s) => s.purple)?.p || this.pos, this.state === 'ready' ? 1 : 1.3);
-    this.scorch = Math.max(0, this.scorch - dt / 25); this.land.blobs[2].w = clamp(this.scorch * 3) * .78;
+    this.scorch = Math.max(0, this.scorch - dt / 25); this.scar = Math.max(0, this.scar - dt / 25); this.land.cut[1].y = clamp(this.scar * 4); this.land.blobs[2].w = clamp(this.scorch * 3) * .78;
   }
   pose(hands) { // after the normal hand poses are chosen
     if (this.state === 'ready') hands.forEach((h, i) => { if (h.raw !== 'fist' && i === 1) h.pose = 'flick'; }); else if (this.state === 'make') hands.forEach((h) => { h.pose = 'pray'; h.charge = clamp(this.t / PT.done) * .6; });
@@ -53,7 +53,7 @@ export class Purple {
   }
   aim(i) { return this.P.avatar.fdir[i].clone().lerp(this.P.fwd, .35).normalize(); }
   halo(p, r, dt, k) { const { parts, arcs, shocks } = this.P.fx; addEnergy(p, PURPLE, 3 * k, 6 + r * 8, -2.6);
-    if (this.P.beat) { parts.inflow(p, r * 2, r * 5.5, PURPLE, 5, 16, .012); parts.outflow(p, r, PALE, 2, 3, .007, .4); for (const c of [RED, BLUE, PALE]) if (Math.random() < .4) arcs.add(p.clone().addScaledVector(randDir(), r * .9), p.clone().addScaledVector(randDir(), r * rand(1.5, 2.6)), c, .008 + r * .012, .12, .4); if (p.y < 3) parts.chips(p, 2 + r, 2, 1.6, 1); }
+    if (this.P.beat) { parts.inflow(p, r * 2, r * 5.5, PURPLE, 5, 16, .012); parts.outflow(p, r, PALE, 2, 3, .007, .4); for (const c of [RED, BLUE, PALE]) if (Math.random() < .4) arcs.add(p.clone().addScaledVector(randDir(), r * .9), p.clone().addScaledVector(randDir(), r * rand(1.5, 2.6)), c, .008 + r * .012, .12, .4); if (p.y < 3) { parts.chips(p, 2 + r, 2, 1.6, 1); parts.rocks(p, 2 + r, 1, 2, p); } }
     if ((this.pulse = (this.pulse || 0) - dt) < 0) { this.pulse = .3; shocks.add('shell', p, PURPLE, r, r * 3.4, .5); } }
 
   shoot(i) {
@@ -68,7 +68,7 @@ export class Purple {
     this.shots = this.shots.filter((s) => {
       s.t += dt; if (s.to && s.to.on) s.dir.lerp(_v.copy(s.to.p).sub(s.p).normalize(), damp(14, dt)).normalize(); s.p.addScaledVector(s.dir, (s.purple ? PT.shotSpeed * smooth(-.1, .25, s.t) : 26) * dt); const out = Math.max(Math.abs(s.p.x), Math.abs(s.p.z)) > HALF - .5;
       if (s.purple) {
-        s.r = lerp(s.r, 1.25, damp(4, dt)); if (s.p.y < s.r * .75) { s.p.y = s.r * .75; s.dir.y = Math.max(0, s.dir.y); s.dir.normalize(); } this.pos.copy(s.p); this.o.set(s.p, s.r, 1.4, dt); this.halo(s.p, s.r, dt, 1.2); P.out.flutter = 1;
+        s.r = lerp(s.r, 1.25, damp(4, dt)); if (s.p.y < s.r * .75) { s.p.y = s.r * .75; s.dir.y = Math.max(0, s.dir.y); s.dir.normalize(); } this.pos.copy(s.p); this.o.set(s.p, s.r, 1.4, dt); this.halo(s.p, s.r, dt, 1.2); P.out.flutter = 1; if (s.p.y < 3.2) { const c = this.land.cut; if (!s.cut) { s.cut = true; this.scar = 0; c[0].set(s.p.x, s.p.z, s.p.x, s.p.z); } this.scar = 1; c[0].z = s.p.x; c[0].w = s.p.z; c[1].x = s.r * 1.15; } // the ground it passes over is erased
         if (P.beat) { P.streaks(s.p, s.dir.clone().negate(), PURPLE, 12, 5, 18, .6); if (s.p.y < 3.5) { parts.chips(s.p, 1.6, 14, 7, 4); parts.smoke(_v.set(s.p.x, .3, s.p.z), .6, 2, DUST, 3, .9); } } if ((s.ring -= dt) < 0) { s.ring = .06; shocks.add('ring', s.p, PURPLE, s.r, s.r * 3, .4, s.dir); }
         if (!D.dead && D.center.distanceTo(s.p) < s.r + 1.1) { D.launch(s.dir, 30); P.hit(9999, '#d9a8ff'); s.end = s.t + .4; } if (out || s.t > (s.end ?? 1.5) || s.t > 1.5) { this.o.set(s.p, 0, 0, dt); this.nuke(s.p, .85); return false; } return true;
       }

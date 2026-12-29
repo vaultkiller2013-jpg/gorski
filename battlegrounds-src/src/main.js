@@ -3,7 +3,7 @@ import { world, beginEnergy, V3, Q4, clamp, damp, lerp, smooth, HALF } from './s
 import { buildWorld, buildSign } from './world.js';
 import { Avatar } from './avatar.js';
 import { Dummy } from './dummy.js';
-import { Particles, Arcs, Shocks, Sound, RED } from './vfx.js';
+import { Particles, Arcs, Shocks, Sound, Shade, RED } from './vfx.js';
 import { Powers, TUNE } from './powers.js';
 import { Hud } from './hud.js';
 
@@ -17,7 +17,7 @@ const rig = new THREE.Group(); scene.add(rig); rig.position.set(0, 0, 4.2);
 addEventListener('resize', () => { if (renderer.xr.isPresenting) return; camera.aspect = innerWidth / innerHeight; camera.updateProjectionMatrix(); renderer.setSize(innerWidth, innerHeight); });
 
 const land = buildWorld(scene); land.blobs[2].set(0, 0, 1, 0); buildSign(scene);
-const fx = { parts: new Particles(scene), arcs: new Arcs(scene), shocks: new Shocks(scene), sound: new Sound() };
+const fx = { parts: new Particles(scene), arcs: new Arcs(scene), shocks: new Shocks(scene), sound: new Sound(), shade: new Shade(scene), freeze: 0 };
 const dummy = new Dummy(scene, new V3(0, 0, -.8));
 dummy.onLand = (p, v) => { if (v > 4) { fx.parts.smoke(p, .1, 2, new THREE.Color(.6, .53, .4), 1.2, .3); fx.parts.chips(p, .3, 4, 2, 1.2); fx.sound.play('dummy_land', { p, vol: clamp(v / 12, .2, .9), rate: .85 + Math.random() * .35, gap: .09 }); } };
 
@@ -104,6 +104,10 @@ function simulate(dt) {
     else { const w = t - sim.m2; if (w < 1.2) goal[1] = 'rest'; else if (!n('red-burst')) { goal[1] = 'aim'; btn[1] = [0, 1]; sim.m3 = t; } else { goal[1] = 'palmUp'; btn[1] = t - sim.m3 < .2 ? [0, 1] : [0, 0]; if (n('hollow-purple-nuke') ? (sim.end ??= t, t - sim.end > 2.5) : t - sim.m3 > 6) sim.act = null; } }
   } else if (sim.act === 'punch') {
     const w = t % .8, side = Math.floor(t / .8) % 2 ? 0 : 1; goal[0] = goal[1] = 'guard'; if (w > .35 && w < .62) { goal[side] = 'jab'; speed = 19; } btn[0] = btn[1] = [1, 1]; if (t > 2.4) sim.act = null;
+  } else if (sim.act === 'black') { // step in and land one enchanted punch
+    const D = dummy.center, away = Math.hypot(D.x - rig.position.x, D.z - rig.position.z); goal[0] = goal[1] = 'guard'; btn[0] = btn[1] = [1, 1];
+    if (sim.phase !== 'hit' && away > .74) { rig.position.x += (D.x - rig.position.x) / away * 3 * dt; rig.position.z += (D.z - rig.position.z) / away * 3 * dt; sim.mark = t; if (t > 9) sim.act = null; }
+    else { if (sim.phase !== 'hit') sim.phase = 'hit'; powers.sure = true; if (u > .3 && u < .85) { goal[1] = 'jab'; speed = 19; if (u < .5 && !n('ce-punch')) reach[1] = D; } if (u > 1.7) { sim.act = null; powers.sure = false; } }
   } else if (sim.act === 'palm') { // step in, grab, three palms
     const D = dummy.center, away = Math.hypot(D.x - rig.position.x, D.z - rig.position.z); if (sim.phase !== 'hit' && away > .62) { rig.position.x += (D.x - rig.position.x) / away * 2.6 * dt; rig.position.z += (D.z - rig.position.z) / away * 2.6 * dt; sim.mark = t; if (dummy.state !== 'stand' || t > 9) sim.act = null; }
     else if (!n('palm-launch')) { sim.phase = 'hit'; goal[0] = 'palmOut'; reach[0] = dummy.p[4 - 1]; if (dummy.pin) reach[0] = null; if (dummy.pin) goal[0] = 'gripAt'; btn[0] = u > .45 ? [1, 0] : [0, 0]; goal[1] = 'palmBack'; if (u > .8) { const w = (u - .8) % .75; if (w > .4) { reach[1] = dummy.p[15]; goal[1] = 'palmOut'; speed = 16; } } if (u > 6) sim.act = null; }
@@ -130,7 +134,8 @@ function frame(now) {
   const xr = renderer.xr.isPresenting; if (xr) readXR(dt); else simulate(dt);
   camera.getWorldPosition(camP); if (xr) camP.copy(pose.head.p);
   if (xr) fx.sound.listen(pose.head.p, pose.head.q); else fx.sound.listen(camera.getWorldPosition(_x), camera.getWorldQuaternion(_q)); powers.update(dt, pose.hands, pose.head, rig); avatar.update(dt, pose, powers.out, camP);
-  dummy.update(dt, pose.head.p); hud.update(dt, camP, powers.flat); fx.parts.update(dt); fx.arcs.update(dt, camP); fx.shocks.update(dt);
+  const fdt = dt * (fx.freeze > 0 ? .06 : 1); fx.freeze -= dt; // a Black Flash holds the hit, never the player's own hands
+  dummy.update(fdt, pose.head.p); hud.update(dt, camP, powers.flat); fx.parts.update(fdt); fx.arcs.update(dt, camP); fx.shocks.update(dt); fx.shade.update(dt, camera.getWorldPosition(_x));
   land.blobs[0].set(avatar.hips.x, avatar.hips.z, .55, .5); const c = dummy.center; land.blobs[1].set(c.x, c.z, .5 + c.y * .22, clamp(.62 - c.y * .16, 0, .6));
   if (!window.game?.blind) renderer.render(scene, camera);
 }

@@ -12,23 +12,28 @@ export class Particles {
   constructor(scene) {
     const g = new THREE.InstancedBufferGeometry(); g.setAttribute('position', new THREE.Float32BufferAttribute([-1, -1, 0, 1, -1, 0, 1, 1, 0, -1, 1, 0], 3)); g.setIndex([0, 1, 2, 0, 2, 3]);
     const at = (n, s) => { const a = new THREE.InstancedBufferAttribute(new Float32Array(MAX * s), s); a.setUsage(THREE.DynamicDrawUsage); g.setAttribute(n, a); return a; };
-    this.aP = at('iP', 4); this.aV = at('iV', 4); this.aC = at('iC', 4); this.g = g; this.list = [];
+    this.aP = at('iP', 4); this.aV = at('iV', 4); this.aC = at('iC', 4); this.aS = at('iS', 2); this.g = g; this.list = [];
     const m = new THREE.Mesh(g, new THREE.ShaderMaterial({
       transparent: true, depthWrite: false, blending: THREE.CustomBlending, blendSrc: THREE.OneFactor, blendDst: THREE.OneMinusSrcAlphaFactor,
-      vertexShader: `attribute vec4 iP,iV,iC; varying vec2 vQ; varying vec4 vC; varying float vK;
-      void main(){ vQ=position.xy; vC=iC; vK=iV.w; vec4 c=viewMatrix*vec4(iP.xyz,1.); vec3 v=(viewMatrix*vec4(iV.xyz,0.)).xyz;
+      vertexShader: `attribute vec4 iP,iV,iC; attribute vec2 iS; varying vec2 vQ,vS; varying vec4 vC; varying float vK;
+      void main(){ vQ=position.xy; vS=iS; vC=iC; vK=iV.w; vec4 c=viewMatrix*vec4(iP.xyz,1.); vec3 v=(viewMatrix*vec4(iV.xyz,0.)).xyz;
         float l=length(v.xy); vec2 ax=l>.0001?v.xy/l:vec2(1.,0.); float st=min(length(v),1.2);
         c.xy+=ax*position.x*(iP.w+st)+vec2(-ax.y,ax.x)*position.y*iP.w; gl_Position=projectionMatrix*c; }`,
       // vK: 0 = glowing spark, 1 = soft smoke, 2 = solid chip (torn grass, dirt)
-      fragmentShader: `varying vec2 vQ; varying vec4 vC; varying float vK;
+      fragmentShader: `varying vec2 vQ,vS; varying vec4 vC; varying float vK; ${NOISE_GLSL}
       void main(){ float r=length(vQ); float a;
         if(vK<.5){ a=pow(max(0.,1.-r),1.6); vec3 c=min(vC.rgb*a*1.3+vec3(1.)*pow(a,5.)*.7,vec3(1.)); gl_FragColor=vec4(c*vC.a,a*vC.a*.9); }
         else if(vK<1.5){ a=smoothstep(1.,0.,r)*vC.a; gl_FragColor=vec4(vC.rgb*a,a); }
+        else if(vK>3.5){ float e=1.-r; if(e<=0.) discard; float ink=smoothstep(.3,.42,e); vec3 c=vec3(1.,.04,.05)*smoothstep(0.,.3,e)*(1.-ink); gl_FragColor=vec4(c,max(c.r,ink))*vC.a; } // black spark, red edge
+        else if(vK>2.5){ // drawn flame: dark outline, flat blue, pale heart, eaten away from the tip as it dies
+          float x=vQ.x*.5+.5, w=pow(1.-x,.75)*smoothstep(0.,.22,x)*1.15; float wob=(n3(vec3(vQ.x*2.2-vS.y*3.,vS.x*40.,vS.y*2.))-.5)*.9*x;
+          float d=w-abs(vQ.y+wob)-(1.-vC.a)*.55-(n3(vec3(vQ.x*2.6-vS.y*5.,vQ.y*4.5,vS.x*70.))-.5)*.75; if(d<.02) discard;
+          float b=smoothstep(.15,.2,d), h=smoothstep(.5,.72,d); vec3 c=mix(mix(vC.rgb*.16,vC.rgb*1.05,b),vec3(.45,.8,1.),h); a=mix(.5,.74,b); gl_FragColor=vec4(min(c,vec3(1.))*a,a); }
         else { if(abs(vQ.x)+abs(vQ.y)>1.||vC.a<.05) discard; gl_FragColor=vec4(pow(vC.rgb,vec3(.4545)),1.); }
       }` }));
     m.frustumCulled = false; m.renderOrder = 20; scene.add(m);
   }
-  add(o) { if (this.list.length >= MAX) return; this.list.push({ p: o.p.clone(), v: o.v ? o.v.clone() : new V3(), c: o.c || WHITE, s: o.s || .02, s1: o.s1 ?? 0, life: o.life || 1, t: 0, a: o.a ?? 1, kind: o.kind || 0, g: o.g || 0, drag: o.drag || 0, to: o.to || null, pull: o.pull || 0, swirl: o.swirl || 0, st: o.st ?? .03 }); }
+  add(o) { if (this.list.length >= MAX) return; this.list.push({ p: o.p.clone(), v: o.v ? o.v.clone() : new V3(), c: o.c || WHITE, s: o.s || .02, s1: o.s1 ?? 0, life: o.life || 1, t: 0, a: o.a ?? 1, kind: o.kind || 0, g: o.g || 0, drag: o.drag || 0, to: o.to || null, pull: o.pull || 0, swirl: o.swirl || 0, st: o.st ?? .03, seed: Math.random() }); }
   update(dt) {
     const L = this.list, d = _a; let n = 0;
     for (let i = 0; i < L.length; i++) {
@@ -40,12 +45,12 @@ export class Particles {
       }
       q.v.y -= q.g * dt; q.v.multiplyScalar(Math.exp(-q.drag * dt)); q.p.addScaledVector(q.v, dt);
       if (q.kind === 2 && q.p.y < .02) { q.p.y = .02; q.v.set(0, 0, 0); }
-      const k = q.t / q.life, fade = q.kind === 2 ? (k > .85 ? 0 : 1) : Math.min(1, k * 8) * (1 - k);
+      const k = q.t / q.life, fade = q.kind === 2 ? (k > .85 ? 0 : 1) : q.kind === 3 ? Math.min(1, k * 10) * (1 - k * k) : q.kind === 4 ? 1 - k ** 4 : Math.min(1, k * 8) * (1 - k);
       this.aP.setXYZW(n, q.p.x, q.p.y, q.p.z, q.s + (q.s1 - q.s) * k * (q.s1 > q.s ? 1 : .7));
-      this.aV.setXYZW(n, q.v.x * q.st, q.v.y * q.st, q.v.z * q.st, q.kind); this.aC.setXYZW(n, q.c.r, q.c.g, q.c.b, q.a * fade);
+      this.aV.setXYZW(n, q.v.x * q.st, q.v.y * q.st, q.v.z * q.st, q.kind); this.aC.setXYZW(n, q.c.r, q.c.g, q.c.b, q.a * fade); this.aS.setXY(n, q.seed, q.t);
       L[n++] = q;
     }
-    L.length = n; this.g.instanceCount = n; for (const a of [this.aP, this.aV, this.aC]) { a.clearUpdateRanges(); a.addUpdateRange(0, n * 4); a.needsUpdate = true; }
+    L.length = n; this.g.instanceCount = n; for (const a of [this.aP, this.aV, this.aC]) { a.clearUpdateRanges(); a.addUpdateRange(0, n * 4); a.needsUpdate = true; } this.aS.clearUpdateRanges(); this.aS.addUpdateRange(0, n * 2); this.aS.needsUpdate = true;
   }
   // ready-made emitters
   inflow(target, r0, r1, c, count, pull = 14, size = .014) {
@@ -59,15 +64,20 @@ export class Particles {
     for (let i = 0; i < count; i++) { const a = rand(6.28), q = Math.sqrt(Math.random()) * r, p = new V3(p0.x + Math.cos(a) * q, .06, p0.z + Math.sin(a) * q), grass = Math.random() < .72;
       this.add({ p, v: new V3(Math.cos(a) * out * rand(.4, 1.2), up * rand(.4, 1.3), Math.sin(a) * out * rand(.4, 1.2)), c: grass ? CH[(Math.random() * 3) | 0] : DIRT, s: grass ? rand(.007, .013) : rand(.01, .024), s1: .006, kind: 2, g: to ? 0 : 7, life: to ? rand(.8, 1.5) : rand(1.2, 2.4), to, pull: 11, swirl: 6, drag: .7, st: grass ? .02 : .004 }); }
   }
+  // one tongue of cursed energy
+  flame(p, v, size, life = .32, c = BLUE, a = 1) { this.add({ p, v, c, s: size * rand(.75, 1.25), s1: size * .5, life: life * rand(.7, 1.3), a, kind: 3, drag: .8, st: size * 1.3 / Math.max(.3, v.length()) }); }
+  sparks(p, n, v0, v1, size, life) { for (let i = 0; i < n; i++) this.add({ p, v: randDir().multiplyScalar(rand(v0, v1)), s: size * rand(.5, 1.4), life: life * rand(.5, 1.3), kind: 4, drag: 2.4, g: 1.5, st: .035 }); }
+  // broken earth, bigger than the grass chips
+  rocks(p0, r, count, up, to = null) { for (let i = 0; i < count; i++) { const a = rand(6.28), q = Math.sqrt(Math.random()) * r; this.add({ p: new V3(p0.x + Math.cos(a) * q, .08, p0.z + Math.sin(a) * q), v: new V3(rand(-1, 1), up * rand(.5, 1.3), rand(-1, 1)), c: Math.random() < .5 ? DIRT : ROCK, s: rand(.035, .1), s1: .03, kind: 2, g: to ? 0 : 7, life: rand(1, 2), to, pull: 8, swirl: 9, drag: .8, st: .003 }); } }
   smoke(p0, r, count, c, out, size = .4) {
     for (let i = 0; i < count; i++) { const d = randDir(); d.y = Math.abs(d.y) * .5; this.add({ p: d.clone().multiplyScalar(r).add(p0), v: d.multiplyScalar(out * rand(.4, 1)), c, s: size * .4, s1: size * rand(.8, 1.6), life: rand(.7, 1.7), kind: 1, a: .3, drag: 2.4, st: 0 }); }
   }
 }
-const CH = [new THREE.Color(.12, .38, .05), new THREE.Color(.2, .5, .08), new THREE.Color(.07, .26, .04)], DIRT = new THREE.Color(.16, .085, .04);
+const CH = [new THREE.Color(.12, .38, .05), new THREE.Color(.2, .5, .08), new THREE.Color(.07, .26, .04)], DIRT = new THREE.Color(.16, .085, .04), ROCK = new THREE.Color(.2, .17, .15);
 const _a = new V3(), _b = new V3(), _c = new V3(), _d = new V3();
 
 // ---- lightning arcs --------------------------------------------------------------------------
-const BOLTS = 26, SEG = 9;
+const BOLTS = 54, SEG = 9;
 export class Arcs {
   constructor(scene) {
     this.b = Array.from({ length: BOLTS }, () => ({ t: 1, life: 1 })); this.i = 0;
@@ -77,16 +87,21 @@ export class Arcs {
     g.setIndex(idx); g.setAttribute('position', this.pos); g.setAttribute('col', this.col); g.setAttribute('side', new THREE.BufferAttribute(side, 1));
     const m = new THREE.Mesh(g, new THREE.ShaderMaterial({ ...ADD, side: THREE.DoubleSide,
       vertexShader: `attribute vec4 col; attribute float side; varying vec4 vC; varying float vS; void main(){ vC=col; vS=side; gl_Position=projectionMatrix*viewMatrix*vec4(position,1.); }`,
-      fragmentShader: glow(`varying vec4 vC; varying float vS; void main(){ float a=1.-abs(vS); gl_FragColor=vec4((vC.rgb*a+vec3(1.)*pow(a,4.))*vC.a,1.); }`) }));
+      fragmentShader: `varying vec4 vC; varying float vS; void main(){ float a=1.-abs(vS); vec3 c; float al; if(vC.a<0.){ float ink=smoothstep(.34,.42,a); c=vec3(1.,.03,.06)*smoothstep(0.,.3,a)*(1.-ink); al=max(c.r,ink)*min(1.,-vC.a*2.5); c*=min(1.,-vC.a*2.5); } else { c=min((vC.rgb*smoothstep(0.,.5,a)+vec3(1.)*smoothstep(.55,.7,a))*vC.a,vec3(1.)); al=max(c.r,max(c.g,c.b))*.9; } gl_FragColor=vec4(c,al); }` }));
     m.frustumCulled = false; m.renderOrder = 22; scene.add(m);
   }
-  add(a, b, color, width = .008, life = .12, jag = .22) {
-    const k = this.b[this.i = (this.i + 1) % BOLTS], L = a.distanceTo(b); k.t = 0; k.life = life * rand(.7, 1.3); k.c = color; k.w = width; k.pts = [];
+  add(a, b, color, width = .008, life = .12, jag = .22, black = false) {
+    const k = this.b[this.i = (this.i + 1) % BOLTS], L = a.distanceTo(b); k.t = 0; k.life = life * rand(.7, 1.3); k.c = color; k.w = width; k.black = black; k.pts = [];
     for (let s = 0; s <= SEG; s++) { const u = s / SEG; k.pts.push(a.clone().lerp(b, u).addScaledVector(randDir(_a), L * jag * Math.sin(u * Math.PI) * rand(.3, 1))); }
+  }
+  // Black Flash lightning: ink black with a red edge, long straight breaks and forks
+  black(a, dir, len, width, life) {
+    const end = a.clone().addScaledVector(dir, len); this.add(a, end, WHITE, width, life, .3, true); const P = this.b[this.i].pts;
+    for (let n = 0; n < 2; n++) { const s = 3 + ((Math.random() * 4) | 0); this.add(P[s].clone(), P[s].clone().addScaledVector(randDir().multiplyScalar(.7).add(dir).normalize(), len * rand(.25, .5)), WHITE, width * .55, life * .8, .32, true); }
   }
   update(dt, cam) {
     this.b.forEach((k, bi) => {
-      k.t += dt; const on = k.pts && k.t < k.life, f = on ? 1 - k.t / k.life : 0;
+      k.t += dt; const on = k.pts && k.t < k.life, f = (on ? 1 - k.t / k.life : 0) * (k.black ? -1 : 1);
       for (let s = 0; s <= SEG; s++) { const v = (bi * (SEG + 1) + s) * 2;
         if (!on) { this.pos.setXYZ(v, 0, -99, 0); this.pos.setXYZ(v + 1, 0, -99, 0); continue; }
         const p = k.pts[s]; if (Math.random() < .3) p.addScaledVector(randDir(_b), k.w * .8);
@@ -102,30 +117,35 @@ const sphere = new THREE.SphereGeometry(1, 40, 28), quad = new THREE.PlaneGeomet
 // vG fades a glow out as it nears the ground, so it never shows a cut line
 const BB = `varying vec2 vQ; varying float vG; void main(){ vQ=position.xy; vec4 c=modelViewMatrix*vec4(0.,0.,0.,1.); float s=length(modelMatrix[0].xyz); c.xy+=position.xy*s; vG=((transpose(mat3(viewMatrix))*(c.xyz-viewMatrix[3].xyz)).y-.05)/(.25+s*.3); gl_Position=projectionMatrix*c; }`;
 export class Orb3D {
-  constructor(scene, color, dir) {
+  constructor(scene, color, dir, kind = dir > 0 ? 0 : 1) { // kind: 0 Blue, 1 Red, 2 Purple
     this.g = new THREE.Group(); this.g.visible = false; scene.add(this.g);
-    const u = this.u = { uTime: world.uTime, uC: { value: color }, uDir: { value: dir }, uPow: { value: 1 } };
-    const add = (geo, scale, order, mat) => { if (mat.blending) mat.fragmentShader = glow(mat.fragmentShader); const m = new THREE.Mesh(geo, new THREE.ShaderMaterial({ transparent: true, depthWrite: false, ...mat, uniforms: u })); m.scale.setScalar(scale); m.renderOrder = order; m.frustumCulled = false; this.g.add(m); return m; };
+    const u = this.u = { uTime: world.uTime, uC: { value: color }, uDir: { value: dir }, uPow: { value: 1 }, uKind: { value: kind } };
+    const add = (geo, scale, order, { ink, ...mat }) => { if (ink) Object.assign(mat, ADD); else if (mat.blending) mat.fragmentShader = glow(mat.fragmentShader); const m = new THREE.Mesh(geo, new THREE.ShaderMaterial({ transparent: true, depthWrite: false, ...mat, uniforms: u })); m.scale.setScalar(scale); m.renderOrder = order; m.frustumCulled = false; this.g.add(m); return m; };
     const SV = `varying vec3 vO,vN,vV; void main(){ vO=position; vec4 v=modelViewMatrix*vec4(position,1.); vN=normalize(normalMatrix*normal); vV=normalize(-v.xyz); gl_Position=projectionMatrix*v; }`;
-    // space darkens around it
-    add(quad, 3.6, 9, { vertexShader: BB, fragmentShader: `varying vec2 vQ; varying float vG; uniform float uPow; uniform vec3 uC; void main(){ float r=length(vQ); float a=smoothstep(1.,.15,r); gl_FragColor=vec4(uC*.03,a*a*.55*min(uPow,1.)*clamp(vG,0.,1.)); }` });
-    // halo with rays
-    add(quad, 6.5, 12, { ...ADD, vertexShader: BB, fragmentShader: `varying vec2 vQ; varying float vG; uniform float uTime,uPow,uDir; uniform vec3 uC; void main(){ float r=length(vQ),t=atan(vQ.y,vQ.x);
-      float ray=.75+.25*sin(t*7.+uTime*3.*uDir)*sin(t*13.-uTime*5.); float g=exp(-r*5.2)*1.5+exp(-r*2.6)*.35*ray; g*=smoothstep(1.,.55,r)*clamp(vG,0.,1.);
-      gl_FragColor=vec4(uC*g*uPow+vec3(1.)*exp(-r*14.)*uPow*.7,1.); }` });
-    // spiral arms: Blue winds in, Red flings out
-    this.disks = [0, 1, 2].map((i) => { const d = add(quad, 2.5 - i * .3, 13, { ...ADD, side: THREE.DoubleSide,
+    // Drawn the way animation draws it: flat bands of colour with hard edges and dark ink between them.
+    const P = `uniform float uTime,uPow,uDir,uKind; uniform vec3 uC; ${NOISE_GLSL} float cut(float e,float x){ return smoothstep(e-.025,e+.025,x); }`;
+    // the void around it: light is pulled out of the air
+    add(quad, 3.9, 9, { ink: 1, vertexShader: BB, fragmentShader: `varying vec2 vQ; varying float vG; ${P} void main(){ float r=length(vQ),t=atan(vQ.y,vQ.x)+log(r+.05)*1.6*uDir+uTime*1.5*uDir; float n=n3(vec3(cos(t)*2.6,sin(t)*2.6,r*5.+uTime*uDir*2.));
+      float k=uKind<.5?.88:uKind<1.5?.5:.8; float a=(smoothstep(.95,.3,r+n*.35)*.55+cut(.5,1.-r-n*.45)*.45)*k*min(uPow,1.)*clamp(vG,0.,1.); gl_FragColor=vec4(uC*uC*.05*a,a); }` });
+    // light: Blue draws rings in, Red throws needles out, Purple does both
+    add(quad, 6.5, 12, { ...ADD, vertexShader: BB, fragmentShader: `varying vec2 vQ; varying float vG; ${P} void main(){ float r=length(vQ),t=atan(vQ.y,vQ.x),k=floor(uTime*18.);
+      float g=exp(-r*6.5)*1.5+exp(-r*2.6)*.26; float blue=uKind<.5?1.:uKind>1.5?.6:0., red=uKind<.5?0.:uKind<1.5?1.:.55;
+      float gap=n3(vec3(cos(t)*2.2,sin(t)*2.2,floor((log(r+.02)*8.+uTime*11.)/6.283)*3.7)); g+=blue*cut(.82,.5+.5*sin(log(r+.02)*8.+uTime*11.))*cut(.52,gap)*.6*smoothstep(1.,.35,r);
+      float q=t*3.5, id=floor(q), nd=h3(vec3(id,k,3.)), w=abs(fract(q)-.5); g+=red*cut(0.,.16*(1.-r/(.35+nd*.6))-w)*.75*step(.35,nd);
+      g*=smoothstep(1.,.55,r)*clamp(vG,0.,1.); gl_FragColor=vec4(uC*g*uPow+vec3(1.)*exp(-r*15.)*uPow*.8,1.); }` });
+    // sweeping strokes: they wind in on Blue and tear away on Red
+    this.disks = [0, 1, 2].map((i) => { const d = add(quad, 2.05 - i * .25, 13, { ink: 1, side: THREE.DoubleSide,
       vertexShader: `varying vec2 vQ; void main(){ vQ=position.xy; gl_Position=projectionMatrix*modelViewMatrix*vec4(position,1.); }`,
-      fragmentShader: `varying vec2 vQ; uniform float uTime,uPow,uDir; uniform vec3 uC; ${NOISE_GLSL} void main(){ float r=length(vQ),t=atan(vQ.y,vQ.x);
-        float s=sin(t*3.+log(r+.02)*7.*uDir+uTime*9.); float n=n3(vec3(vQ*7.,uTime*1.6)); float a=smoothstep(.35,1.,s*.6+n*.7)*smoothstep(1.,.6,r)*smoothstep(.22,.42,r);
-        gl_FragColor=vec4((uC+vec3(.25)*a)*a*1.1*uPow,1.); }` }); d.rotation.set(1.2 + i * .9, i * 1.1, 0); return d; });
-    // skin
-    this.shell = add(sphere, 1.12, 14, { ...ADD, vertexShader: SV, fragmentShader: `varying vec3 vO,vN,vV; uniform float uTime,uPow,uDir; uniform vec3 uC; ${NOISE_GLSL} void main(){ float f=1.-max(dot(vN,vV),0.);
-      float a=uTime*2.2*uDir+vO.y*3.; mat2 m=mat2(cos(a),-sin(a),sin(a),cos(a)); vec3 q=vO; q.xz=m*q.xz; float n=n3(q*4.+uTime*.6)*.6+n3(q*9.-uTime)*.4;
-      gl_FragColor=vec4((uC*(pow(f,2.)*1.6+smoothstep(.5,.75,n)*1.1)+vec3(1.)*smoothstep(.68,.82,n)*.8)*uPow,1.); }` });
-    // heart
-    this.core = add(sphere, .8, 11, { vertexShader: SV, fragmentShader: `varying vec3 vO,vN,vV; uniform float uTime,uPow; uniform vec3 uC; ${NOISE_GLSL} void main(){ float d=max(dot(vN,vV),0.); float n=n3(vO*5.+vec3(0.,uTime*2.,uTime));
-      vec3 c=mix(uC*.35,uC*1.5,smoothstep(0.,.6,d+n*.3)); c=mix(c,vec3(1.),smoothstep(.62,1.05,d+n*.22)); gl_FragColor=vec4(c,min(1.,uPow));
+      fragmentShader: `varying vec2 vQ; ${P} void main(){ float r=length(vQ),t=atan(vQ.y,vQ.x); float ph=t*3.+log(r+.02)*11.*uDir+uTime*10.;
+        float x=(sin(ph)*.5+.5)*(.45+.75*n3(vec3(cos(t-uTime*3.)*2.,sin(t-uTime*3.)*2.,r*9.+${i}.)))*smoothstep(1.,.7,r)*smoothstep(.36,.5,r);
+        x-=uKind>1.5?.16:.06; float ink=cut(.5,x),lit=cut(.55,x),hot=cut(.86,x); vec3 c=mix(uC*uC*.06,uC*1.05,lit); c=mix(c,vec3(1.),hot*.85); float a=ink*min(1.,uPow)*mix(.65,.95,lit); gl_FragColor=vec4(min(c,vec3(1.))*a,a); }` }); d.rotation.set(1.2 + i * .9, i * 1.1, 0); return d; });
+    // skin: a bright rim, and dark cracks that crawl over it
+    this.shell = add(sphere, 1.1, 14, { ink: 1, vertexShader: SV, fragmentShader: `varying vec3 vO,vN,vV; ${P} void main(){ float f=1.-max(dot(vN,vV),0.);
+      float a=uTime*2.6*uDir+vO.y*3.5; mat2 m=mat2(cos(a),-sin(a),sin(a),cos(a)); vec3 q=vO; q.xz=m*q.xz; float n=n3(q*vec3(2.6,5.,2.6)+uTime*.7)*.65+n3(q*8.-uTime)*.35;
+      float rim=cut(.72,f+n*.18),line=cut(.63,n),dark=cut(.55,n)*(1.-line); vec3 c=uC*1.1*max(rim,line)+vec3(1.)*(cut(.7,n)+cut(.93,f)*.55); float al=max(max(rim,line),dark*(uKind<.5?.62:.4)); c=min(c,vec3(1.)); gl_FragColor=vec4(c*max(rim,line),1.)*vec4(vec3(1.),al)*min(1.,uPow); }` });
+    // heart: white hot, stepping down to a deep edge
+    this.core = add(sphere, .84, 11, { vertexShader: SV, fragmentShader: `varying vec3 vO,vN,vV; ${P} void main(){ float d=max(dot(vN,vV),0.)+(n3(vO*4.+vec3(0.,uTime*2.5,uTime))-.5)*.3;
+      float w=uKind<.5?.84:uKind<1.5?.66:.7; vec3 c=mix(uC*uC*.22,uC*.75,cut(.32,d)); c=mix(c,min(uC*1.3+.12,vec3(1.)),cut((w+.32)*.5,d)); c=mix(c,vec3(1.),cut(w,d)); gl_FragColor=vec4(c,min(1.,uPow));
       #include <colorspace_fragment>
     }` });
   }
@@ -139,28 +159,39 @@ export class Orb3D {
 // ---- expanding shells, ground rings, flashes ----------------------------------------------------
 export class Shocks {
   constructor(scene) {
-    this.pool = Array.from({ length: 34 }, () => { const u = { uC: { value: new THREE.Color() }, uK: { value: 0 }, uTime: world.uTime };
+    this.pool = Array.from({ length: 34 }, () => { const u = { uC: { value: new THREE.Color() }, uK: { value: 0 }, uS: { value: 0 }, uTime: world.uTime };
       const mk = (geo, v, f, o = {}) => { const m = new THREE.Mesh(geo, new THREE.ShaderMaterial({ ...ADD, side: THREE.DoubleSide, uniforms: u, vertexShader: v, fragmentShader: glow(f), ...o })); m.visible = false; m.frustumCulled = false; m.renderOrder = 18; scene.add(m); return m; };
       return { t: 9, life: 1, u,
         shell: mk(sphere, `varying vec3 vN,vV,vO; void main(){ vO=position; vec4 v=modelViewMatrix*vec4(position,1.); vN=normalize(normalMatrix*normal); vV=normalize(-v.xyz); gl_Position=projectionMatrix*v; }`,
           `varying vec3 vN,vV,vO; uniform vec3 uC; uniform float uK,uTime; ${NOISE_GLSL} void main(){ float f=1.-abs(dot(vN,vV)); float n=n3(vO*6.+uTime*3.); float a=(pow(f,3.5)*1.3+pow(f,1.5)*.25*smoothstep(.4,.7,n))*(1.-uK)*(1.-uK); gl_FragColor=vec4(uC*a+vec3(1.)*pow(f,14.)*(1.-uK)*.6,1.); }`),
         disc: mk(ring, `varying vec2 vQ; void main(){ vQ=position.xy; gl_Position=projectionMatrix*modelViewMatrix*vec4(position,1.); }`,
           `varying vec2 vQ; uniform vec3 uC; uniform float uK,uTime; ${NOISE_GLSL} void main(){ float r=length(vQ),t=atan(vQ.y,vQ.x); float n=n3(vec3(cos(t)*5.,sin(t)*5.,r*4.-uTime*3.)); float a=smoothstep(.45,.92,r+n*.12)*smoothstep(1.,.93,r)*(1.-uK)*(.15+n*.75); gl_FragColor=vec4(uC*a+vec3(1.)*pow(a,5.)*.3,1.); }`),
-        flash: mk(quad, BB, `varying vec2 vQ; varying float vG; uniform vec3 uC; uniform float uK; void main(){ float r=length(vQ),t=atan(vQ.y,vQ.x); float s=pow(abs(sin(t*5.+1.)),14.)*.5+pow(abs(sin(t*3.)),22.)*.6; float g=exp(-r*6.)*2.+s*exp(-r*3.2)*.9; g*=smoothstep(1.,.5,r)*(1.-uK)*(1.-uK)*clamp(vG,0.,1.); gl_FragColor=vec4(uC*g+vec3(1.)*g*g*.16,1.); }`, { depthTest: true }) }; });
+        flash: mk(quad, BB, `varying vec2 vQ; varying float vG; uniform vec3 uC; uniform float uK; void main(){ float r=length(vQ),t=atan(vQ.y,vQ.x); float s=pow(abs(sin(t*5.+1.)),14.)*.5+pow(abs(sin(t*3.)),22.)*.6; float g=exp(-r*6.)*2.+s*exp(-r*3.2)*.9; g*=smoothstep(1.,.5,r)*(1.-uK)*(1.-uK)*clamp(vG,0.,1.); gl_FragColor=vec4(uC*g+vec3(1.)*g*g*.16,1.); }`, { depthTest: true }),
+        ink: mk(quad, BB, '', { fragmentShader: `varying vec2 vQ; uniform float uK; ${NOISE_GLSL} void main(){ float r=length(vQ),t=atan(vQ.y,vQ.x); float q=t*3.183,id=floor(q),w=1.-abs(fract(q)-.5)*2.,h=h3(vec3(id,uS,1.)); float e=mix(.12,.3+h*.68,w*w)*(1.-uK*uK)-r;
+          float ink=smoothstep(.02,.03,e),red=smoothstep(-.035,.0,e)*(1.-ink); float a=max(ink,red)*(1.-smoothstep(.7,1.,uK)); gl_FragColor=vec4(vec3(1.,.04,.07)*red*a,a); }`.replace('uniform float uK;', 'uniform float uK,uS;') }) }; });
     this.i = 0;
   }
-  // kind: 'shell' | 'disc' (on the ground) | 'ring' (faces dir) | 'flash'. Grows from r0 to r1 (r1 < r0 collapses inward).
+  // kind: 'ink' (black starburst) | 'shell' | 'disc' (on the ground) | 'ring' (faces dir) | 'flash'. Grows from r0 to r1 (r1 < r0 collapses inward).
   add(kind, pos, color, r0, r1, life, dir) {
-    const s = this.pool[this.i = (this.i + 1) % this.pool.length]; for (const k of ['shell', 'disc', 'flash']) s[k].visible = false;
-    s.m = s[kind === 'ring' ? 'disc' : kind]; s.m.visible = true; s.m.position.copy(pos); s.t = 0; s.life = life; s.r0 = r0; s.r1 = r1; s.u.uC.value.copy(color); if (kind === 'disc') { s.m.position.y = .13; s.m.rotation.set(-Math.PI / 2, 0, 0); } else if (kind === 'ring') s.m.quaternion.setFromUnitVectors(_a.set(0, 0, 1), dir); return s;
+    const s = this.pool[this.i = (this.i + 1) % this.pool.length]; for (const k of ['shell', 'disc', 'flash', 'ink']) s[k].visible = false;
+    s.m = s[kind === 'ring' ? 'disc' : kind]; s.m.visible = true; s.m.position.copy(pos); s.t = 0; s.life = life; s.r0 = r0; s.r1 = r1; s.u.uC.value.copy(color); s.u.uS.value = Math.random() * 90; if (kind === 'disc') { s.m.position.y = .13; s.m.rotation.set(-Math.PI / 2, 0, 0); } else if (kind === 'ring') s.m.quaternion.setFromUnitVectors(_a.set(0, 0, 1), dir); return s;
   }
   update(dt) { for (const s of this.pool) { if (!s.m || !s.m.visible) continue; s.t += dt; const k = s.t / s.life; if (k >= 1) { s.m.visible = false; continue; } s.u.uK.value = k; s.m.scale.setScalar(s.r0 + (s.r1 - s.r0) * (s.r1 > s.r0 ? 1 - (1 - k) ** 2.6 : k * k)); } }
+}
+
+// The world goes dark for a moment around a Black Flash. One soft pulse, never a strobe.
+export class Shade {
+  constructor(scene) { this.k = 0; this.u = { uK: { value: 0 }, uP: { value: new V3() } };
+    this.m = new THREE.Mesh(new THREE.SphereGeometry(5, 24, 16), new THREE.ShaderMaterial({ ...ADD, side: THREE.BackSide, depthTest: false, uniforms: this.u, vertexShader: `varying vec3 vW; void main(){ vec4 w=modelMatrix*vec4(position,1.); vW=w.xyz; gl_Position=projectionMatrix*viewMatrix*w; }`,
+      fragmentShader: `varying vec3 vW; uniform float uK; uniform vec3 uP; void main(){ float d=max(dot(normalize(vW-cameraPosition),normalize(uP-cameraPosition)),0.); float a=uK*.86; gl_FragColor=vec4(vec3(.5,.0,.015)*pow(d,14.)*a,a); }` })); this.m.renderOrder = 8; this.m.visible = false; this.m.frustumCulled = false; scene.add(this.m); }
+  hit(p) { this.k = 1; this.u.uP.value.copy(p); }
+  update(dt, cam) { this.k = Math.max(0, this.k - dt / .55); const k = this.k; this.m.visible = k > 0; this.u.uK.value = k * k * (3 - 2 * k); this.m.position.copy(cam); }
 }
 
 // ---- sound: files made by make_sfx.py, placed where they happen --------------------------------------
 const ONE = ['blue_form', 'blue_grab', 'blue_throw', 'blue_end', 'red_charge', 'red_burst', 'red_fizzle', 'clash', 'dummy_hit', 'dummy_land',
   'punch_wind', 'dummy_grab', 'palm_hit', 'palm_launch', 'max_ready', 'max_push', 'max_sweep', 'max_end', 'maxred_charge', 'maxred_burst',
-  'ce_on', 'ce_off', 'purple_charge', 'flick', 'purple_shot', 'purple_nuke', 'ko'], LOOPS = ['blue_gather', 'blue_pull', 'max_blue', 'ce_loop', 'purple_loop'];
+  'ce_on', 'ce_off', 'purple_charge', 'flick', 'purple_shot', 'purple_nuke', 'ko', 'black_flash'], LOOPS = ['blue_gather', 'blue_pull', 'max_blue', 'ce_loop', 'purple_loop'];
 export class Sound {
   constructor() {
     this.buf = {}; this.loops = {}; this.last = {}; this.log = [];

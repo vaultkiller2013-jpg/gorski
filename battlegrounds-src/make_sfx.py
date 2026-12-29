@@ -196,3 +196,14 @@ for side in (0, 1):
 save('purple_nuke', np.stack(L) * np.exp(-np.maximum(0, T(8.5) - 5) * 1.3), peak=.94)
 # knockout
 d = 1.1; t = T(d); save('ko', room(drive(sweep(ecurve(t, (0, 600), (.08, 150), (d, 62))) * np.exp(-t * 5), 4) + shaped(d, lambda s, f: band(f, 2000 * np.exp(-s * 4), 1.3) * np.exp(-s * 9)) * 3 + .4 * np.sin(2 * np.pi * 880 * t) * np.exp(-t * 12), 1.5, .4))
+
+# ---------------- Black Flash ----------------
+# a dead stop, a dry crack, electricity ripping through a very low hit
+d = 2.6; t = T(d); L = []
+for side in (0, 1):
+    y = fit(shaped(.045, lambda s, f: (f > 500) * np.exp(-s * 60.), 256) * 6, len(t)) + drive(sweep(ecurve(t, (0, 260), (.05, 70), (.5, 34), (d, 24))) * np.exp(-t * 2.3), 5) * .9
+    z = drive(saw(ecurve(t, (0, 1500), (.16, 310), (.7, 120), (d, 60))) * np.sign(np.sin(2 * np.pi * (57 + 3 * side) * t + 5 * np.sin(2 * np.pi * 7 * t))) * np.exp(-t * 4.5), 3) * .45
+    y += z + crackle(d, lambda q: 420 * np.exp(-q * 3.2), 900, 8000, .01) * .9 + shaped(d, lambda s, f: band(f, 1400 * np.exp(-s * 3) + 90, 1.5) * np.exp(-s * 4)) * 2.6
+    late = int(.13 * SR); y[late:] += .8 * drive(sweep(ecurve(t, (0, 190), (.1, 58), (d, 30))) * np.exp(-t * 2.6), 4)[:len(t) - late]
+    L.append(room(drive(y, 1.8), 2.2, .35, 2600, .018 + .012 * side)[:int(3.6 * SR)])
+save('black_flash', np.stack(L), peak=.92)

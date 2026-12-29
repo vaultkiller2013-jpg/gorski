@@ -15,7 +15,8 @@ export const TUNE = {
   maxRedWindow: 2.5,            // seconds after Red to open your palm
   maxRedCharge: 2, maxRedTimes: 2,
   hangTime: 40,                 // seconds a Blue that got the kill stays in the air
-  hurt: { fist: 20, wind: 70, palm: [40, 50, 130], bluePerSec: 45, maxBluePerSec: 95, maxBlueEnd: 700, red: 300 },
+  blackFlash: 1 / 3,            // chance when a Cursed Energy fist connects
+  hurt: { fist: 20, ceFist: 90, black: 2.5, wind: 70, palm: [40, 50, 130], bluePerSec: 45, maxBluePerSec: 95, maxBlueEnd: 700, red: 300 },
   punchSpeed: 2, punchPower: 13, palmSpeed: 1.1, palmHits: 3, palmLaunch: 27,
 };
 const WIND = new THREE.Color(.72, .86, 1), HOT = new THREE.Color(1, .45, .35), DUST = new THREE.Color(.62, .55, .42);
@@ -70,12 +71,20 @@ export class Powers {
   aura(dt) { // flames that climb the body while it is on
     const { parts, arcs } = this.fx, B = this.avatar.bones; this.ceT += dt; this.ceK = lerp(this.ceK, this.ce ? 1 : 0, damp(5, dt)); this.fx.sound.loop('ce_loop', this.ce ? .32 : 0, this.headP); if (!this.ce) return;
     this.out.aura.set(.015, .07, .2); this.out.flutter = .35; this.out.lift = .28;
-    if (this.beat) { for (let i = 0; i < 3; i++) { const b = B[AURA[(Math.random() * AURA.length) | 0]].getWorldPosition(new V3()); if (b.distanceTo(this.headP) < .3) continue; const d = randDir().setY(0).multiplyScalar(rand(.05, .13)); parts.add({ p: b.add(d), v: new V3(d.x * 2, rand(.7, 1.9), d.z * 2), c: BLUE, s: rand(.012, .034), life: rand(.3, .7), a: .55, drag: .6, st: .06 }); }
-      if (Math.random() < .05) { const k = this.kin[Math.random() < .5 ? 0 : 1].palm; arcs.add(k, k.clone().addScaledVector(randDir(), rand(.1, .22)), BLUE, .004, .1, .35); } }
+    const zone = this.zone > 0; this.zone = Math.max(0, (this.zone || 0) - dt);
+    if (this.beat) {
+      for (let i = 0; i < 6; i++) { const b = B[AURA[(Math.random() * AURA.length) | 0]].getWorldPosition(new V3()); if (b.distanceTo(this.headP) < .34) continue; const d = randDir().setY(0).multiplyScalar(rand(.05, .12)); parts.flame(b.add(d), new V3(d.x * 1.5, rand(.6, 1.3), d.z * 1.5), rand(.06, .12), .36, BLUE, .8); }
+      this.kin.forEach((k, i) => { const fist = this.enchant[i], h = this.hq[i]; // the fists burn hottest: that is the enchanted punch
+        for (let n = 0; n < (fist ? 3 : 1); n++) { const q = randDir().multiplyScalar(.045).add(k.palm); if (fist) q.addScaledVector(this.fingers(h), .03); parts.flame(q, randDir().multiplyScalar(.18).addScaledVector(k.v, -.22).add(_v.set(0, fist ? .75 : .5, 0)), fist ? rand(.05, .085) : rand(.022, .036), fist ? .26 : .22); }
+        if (Math.random() < (fist ? .12 : .03)) arcs.add(k.palm, k.palm.clone().addScaledVector(randDir(), rand(.1, .2)), BLUE, .004, .1, .35);
+        if (zone && Math.random() < .22) { arcs.add(k.palm, k.palm.clone().addScaledVector(randDir(), rand(.12, .3)), WHITE, .008, .13, .35, true); parts.sparks(k.palm, 1, .5, 1.6, .008, .3); } });
+    }
+    this.kin.forEach((k, i) => { if (this.enchant[i]) addEnergy(k.palm, BLUE, .8, .9, 0); });
   }
+  fingers(q) { return _f.set(0, -1, 0).applyQuaternion(q); }
   // Damage, numbers and the knockout.
-  hit(n, color = '#fff') {
-    const D = this.dummy; if (D.dead) return; this.hud.damage(n, D.center, color); if (!D.hurt(n)) return; this.say('dummy-killed'); const { parts, shocks, sound } = this.fx; sound.play('ko', { p: D.center, vol: 1.4 }); shocks.add('flash', D.center, WHITE, .5, 2.6, .35); shocks.add('shell', D.center, HOT, .2, 2.6, .5); parts.outflow(D.center, .2, HOT, 70, 6, .014, .7); this.both(.8, 200);
+  hit(n, color = '#fff', word) {
+    const D = this.dummy; if (D.dead) return; this.hud.damage(n, D.center, color); if (word) this.hud.damage(word, D.center, color); if (!D.hurt(n)) return; this.say('dummy-killed'); const { parts, shocks, sound } = this.fx; sound.play('ko', { p: D.center, vol: 1.4 }); shocks.add('flash', D.center, WHITE, .5, 2.6, .35); shocks.add('shell', D.center, HOT, .2, 2.6, .5); parts.outflow(D.center, .2, HOT, 70, 6, .014, .7); this.both(.8, 200);
   }
   bleed(rate, dt, color) { this.dot += rate * dt; this.dotT += dt; if (this.dotT > .4 && this.dot >= 1) { this.hit(this.dot, color); this.dot = 0; this.dotT = 0; } }
 
@@ -108,7 +117,7 @@ export class Powers {
     this.out.lift = 0; this.out.flutter = 0; this.out.aura.set(0, 0, 0);
     this.fwd.set(0, 0, -1).applyQuaternion(head.q); if (Math.abs(this.fwd.y) < .95) this.flat.set(this.fwd.x, 0, this.fwd.z).normalize();
     this.snd = { gather: 0, gp: null, gr: 1, pull: 0, pp: null, max: 0, mp: null, mr: 1 };
-    this.track(hands, rig); this.headP.copy(head.p);
+    this.track(hands, rig); this.enchant = hands.map((h) => this.ce && h.grip > .5 && h.trigger > .5); this.hq = hands.map((h) => h.q); this.headP.copy(head.p);
     const xa = hands[0].face > .5 && hands[1].face > .5; if (xa && !this.pressed) this.setCE(!this.ce); this.pressed = xa; this.aura(dt); this.purple.update(dt, hands, head);
     this.dummy.wait = this.blues.some((b) => b.on && (b.state === 'max' || b.state === 'sweep'));
     const pr = this.gather(dt, hands, origin);
@@ -188,17 +197,39 @@ export class Powers {
     // Punches: a fist thrown forward fires the air in front of it.
     hands.forEach((h, i) => {
       const k = this.kin[i], P = this.punch[i]; P.cool -= dt; if (k.sp < .9) P.ready = true;
-      if ((P.swing = (P.swing || 0) - dt) > 0 && D.near(k.palm).d < .14) { P.swing = 0; this.hit(TUNE.hurt.fist); D.launch(P.dir.clone().setY(.15).normalize(), 3.5); D.flash(WHITE, .5); sound.play('palm_hit', { p: k.palm, rate: 1.15 }); this.haptic(i, .8, 80); shocks.add('flash', k.palm, WIND, .1, .5, .15); this.say('fist-hit'); }
+      if (P.pow) { // Cursed Energy punch close to the dummy: the fist itself has to land
+        P.swing -= dt; const go = () => { const w = P.pow; P.pow = 0; P.swing = 0; return w; };
+        if (h.raw === 'fist' && D.near(k.palm).d < .17) this.strike(i, P.dir, go()); else if (P.swing <= 0) { const w = go(); this.gust(k.palm.clone().addScaledVector(P.dir, .12), P.dir, w); }
+      } else if ((P.swing = (P.swing || 0) - dt) > 0 && D.near(k.palm).d < .14) { P.swing = 0; this.hit(TUNE.hurt.fist); D.launch(P.dir.clone().setY(.15).normalize(), 3.5); D.flash(WHITE, .5); sound.play('palm_hit', { p: k.palm, rate: 1.15 }); this.haptic(i, .8, 80); shocks.add('flash', k.palm, WIND, .1, .5, .15); this.say('fist-hit'); }
       if (h.raw !== 'fist' || h.pose !== 'fist' || !P.ready || P.cool > 0 || k.sp < TUNE.punchSpeed) return;
       const dir = k.v.clone().normalize(); if (dir.dot(this.fwd) < .4) return;
       dir.lerp(this.fwd, .4).normalize(); P.ready = false; P.cool = .22;
       if (!this.ce) { P.swing = .22; P.dir = dir; return; } // no Cursed Energy: just a fist, it has to connect
-      this.gust(k.palm.clone().addScaledVector(dir, .12), dir, clamp(k.sp / 3, .8, 1.6)); this.haptic(i, .9, 110);
+      const pow = clamp(k.sp / 3, .8, 1.6), n = D.near(k.palm).d; this.haptic(i, .9, 110);
+      if (!D.dead && n < .8 && D.center.clone().sub(k.palm).setY(0).normalize().dot(dir) > .5) { P.swing = .2; P.dir = dir; P.pow = pow; return; } // within reach: wait for the fist to land
+      this.gust(k.palm.clone().addScaledVector(dir, .12), dir, pow);
     });
+  }
+  // An enchanted fist connects. One time in three the energy lands with it: Black Flash.
+  strike(i, dir, pow) {
+    const { parts, shocks, sound } = this.fx, D = this.dummy, p = this.kin[i].palm.clone().addScaledVector(dir, .08); this.say('ce-punch');
+    if (this.sure || Math.random() < TUNE.blackFlash)  // `sure` is only for the preview button
+      return this.blackFlash(i, p, dir, pow);
+    D.launch(dir.clone().setY(dir.y * .5 + .22).normalize(), 11 * pow); this.hit(TUNE.hurt.ceFist * pow); D.flash(BLUE, .9); this.both(.4, 60); this.haptic(i, 1, 140); sound.play('palm_hit', { p, rate: .85, vol: 1.3 }); sound.play('punch_wind', { p, vol: .7 });
+    shocks.add('flash', p, BLUE, .2, 1.3, .2); shocks.add('ring', p, WIND, .06, 1.1, .3, dir); shocks.add('shell', p, BLUE, .05, .8, .3); for (let n = 0; n < 16; n++) parts.flame(p.clone(), randDir().multiplyScalar(.6).add(dir).multiplyScalar(rand(1.5, 5)), rand(.05, .1), .3); this.streaks(p, dir, BLUE, 26, 6, 18, .5);
+  }
+  blackFlash(i, p, dir, pow) {
+    const { parts, arcs, shocks, sound, shade } = this.fx, D = this.dummy; this.say('black-flash'); sound.play('black_flash', { vol: 1.9 }); this.both(1, 420); this.zone = 6;
+    this.fx.freeze = .15; shade.hit(p); // the world holds its breath while the lightning strikes
+    const side = randDir().cross(dir).normalize(), fork = (n, l, w, t) => { for (let q = 0; q < n; q++) { const d = side.applyAxisAngle(dir, 6.283 / n + rand(-.4, .4)).clone().addScaledVector(dir, rand(-.25, 1)).normalize(); arcs.black(p, d, l * rand(.6, 1.3), w, t); } };
+    shocks.add('ink', p, RED, .9, 1.5, .3); shocks.add('flash', p, RED, .8, 3, .45); fork(8, 1.7, .034, .32); parts.sparks(p, 70, 2, 11, .016, .7); parts.outflow(p, .05, RED, 60, 9, .012, .5);
+    this.later(.13, () => { const q = D.center.clone(); fork(5, 2.4, .04, .34); shocks.add('ring', p, RED, .1, 3.2, .4, dir); shocks.add('shell', p, RED, .1, 2.8, .45); shocks.add('disc', p, RED, .3, 7, .7); parts.chips(p, 1.6, 90, 6, 5); parts.rocks(p, 1.2, 14, 5); parts.smoke(new V3(q.x, .3, q.z), .4, 9, DUST, 5, .8); this.streaks(p, dir, RED, 60, 12, 32, .3); this.boomRing(p, RED, 1.2, 20); });
+    for (let n = 0; n < 9; n++) this.later(.2 + n * .055, () => { const q = D.center; for (let m = 0; m < 2; m++) arcs.black(q, randDir(), rand(.4, .9), .017, .14); parts.sparks(q, 5, 1, 4, .011, .4); });
+    D.launch(dir.clone().setY(dir.y * .5 + .2).normalize(), 26 + 4 * pow); D.flash(RED, 1); this.hit(TUNE.hurt.ceFist * TUNE.hurt.black * pow, '#ff3344', 'BLACK FLASH');
   }
   gust(p, dir, pow) {
     const { parts, shocks, sound } = this.fx; this.say('punch-wind'); sound.play('punch_wind', { p: p.clone().addScaledVector(dir, .6), vol: .9 + pow * .3, rate: rand(.92, 1.08) });
-    this.gusts.push({ p, dir, pow, t: 0, ring: 0, hit: false }); shocks.add('flash', p, WIND, .15, .7 * pow, .16); shocks.add('ring', p, WIND, .06, .6 * pow, .25, dir); this.streaks(p, dir, WIND, 34, 9, 24, .22);
+    this.gusts.push({ p, dir, pow, t: 0, ring: 0, hit: false }); shocks.add('flash', p, WIND, .15, .7 * pow, .16); shocks.add('ring', p, WIND, .06, .6 * pow, .25, dir); this.streaks(p, dir, WIND, 34, 9, 24, .22); for (let n = 0; n < 9; n++) parts.flame(p.clone(), randDir().multiplyScalar(.35).add(dir).multiplyScalar(rand(2, 6)), rand(.04, .08), .26);
     if (p.y < 1.9) parts.smoke(new V3(p.x, .2, p.z).addScaledVector(dir, .8), .3, 5, DUST, 2, .4);
   }
   streaks(p, dir, c, n, v0, v1, spread) { for (let i = 0; i < n; i++) this.fx.parts.add({ p: p.clone().addScaledVector(randDir(), .07), v: randDir().multiplyScalar(spread).add(dir).normalize().multiplyScalar(rand(v0, v1)), c: Math.random() < .3 ? WHITE : c, s: rand(.006, .015), life: rand(.18, .5), a: .75, drag: 2, st: .05 }); }
@@ -289,7 +320,7 @@ export class Powers {
   }
   storm(b, k, dt) { // the weather around a Maximum Blue
     const { parts, arcs, shocks } = this.fx;
-    if (this.beat) { parts.inflow(b.p, 2.5, 9, BLUE, 8 + Math.floor(k * 7), 26, .024 + k * .012); parts.chips(b.p, 4 + k * 3, 4 + Math.floor(k * 4), 1.6, 0, b.p); for (let i = 0; i < 2; i++) if (Math.random() < .3 + k * .5) arcs.add(b.p, b.p.clone().addScaledVector(randDir(), b.r + rand(.6, 1.8 + k)), BLUE, .022 + k * .016, .13, .3); }
+    if (this.beat) { parts.inflow(b.p, 2.5, 9, BLUE, 8 + Math.floor(k * 7), 26, .024 + k * .012); parts.chips(b.p, 4 + k * 3, 4 + Math.floor(k * 4), 1.6, 0, b.p); if (b.p.y < 4.5 && Math.random() < .5 + k * .5) parts.rocks(b.p, 3 + k * 3, 1 + (k > .6 ? 1 : 0), 2, b.p); for (let i = 0; i < 2; i++) if (Math.random() < .3 + k * .5) arcs.add(b.p, b.p.clone().addScaledVector(randDir(), b.r + rand(.6, 1.8 + k)), BLUE, .022 + k * .016, .13, .3); }
     if ((b.kick -= dt) < 0) { b.kick = lerp(.42, .24, k); shocks.add('shell', b.p, BLUE, 4 + k * 3, b.r, .45); shocks.add('disc', b.p, BLUE, 6 + k * 4, .6, .55); }
   }
   pushOut(b, origin) {
@@ -362,4 +393,4 @@ export class Powers {
   }
 }
 const AURA = ['bone_Hips', 'bone_Spine', 'bone_Spine1', 'bone_LeftArm', 'bone_RightArm', 'bone_LeftForeArm', 'bone_RightForeArm', 'bone_LeftHand', 'bone_RightHand', 'bone_LeftLeg', 'bone_RightLeg', 'bone_LeftAnkle', 'bone_RightAnkle', 'bone_LeftLegUpper', 'bone_RightLegUpper'];
-const _up = new V3(0, .5, 0), _v = new V3();
+const _f = new V3(), _up = new V3(0, .5, 0), _v = new V3();
