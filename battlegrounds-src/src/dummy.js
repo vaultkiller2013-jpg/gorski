@@ -160,7 +160,7 @@ export class Dummy {
       if (!this.gone && this.deadT > 2.8) { this.show(false); if (this.onGone) this.onGone(); } if (this.deadT > (this.split ? 8 : 5.5)) { this.dead = false; this.hp = this.max; this.gone = false; this.whole(); if (this.onReturn) this.onReturn(); } }
     else if (this.frozen) this.rest = 0; else if (this.state === 'down') {
       this.rest = (this._sp || 0) < .5 ? this.rest + dt : 0;
-      if (this.lame) this.rest = Math.min(this.rest, 1);
+      if (this.lame) this.rest = Math.min(this.rest, 1); if (this.stun > 0) { this.stun -= dt; this.rest = 0; }
       if (this.rest > 1.1 && !this.dead && Math.hypot(this.center.x - playerPos.x, this.center.z - playerPos.z) > 9 && this.onReturn) this.onReturn();
       else if (this.rest > 1.3) { const q = this.p[at.pel]; this.state = 'rise'; this.stiff = .01;
         this.base.set(clamp(q.x, -HALF + 1, HALF - 1), 0, clamp(q.z, -HALF + 1, HALF - 1)); this.face = Math.atan2(playerPos.x - this.base.x, playerPos.z - this.base.z); }
@@ -180,7 +180,7 @@ export class Dummy {
   }
   // Puts it back on its feet at a spot, facing the player.
   place(x, z, face) { const hp = this.hp; this.reset(); this.hp = hp; this.base.set(x, 0, z); this.face = face; const c = Math.cos(face), s = Math.sin(face); names.forEach((n, i) => { const [a, y, b] = this.P[n]; this.p[i].set(a * c + b * s + x, y, -a * s + b * c + z); this.o[i].copy(this.p[i]); }); }
-  reset() { this.dead = false; this.hp = this.max; this.gone = false; this.whole(); this.tug = null; this.base.copy(this.home); this.face = 0; names.forEach((n, i) => { this.p[i].set(...this.P[n]).add(this.home); this.o[i].copy(this.p[i]); }); this.state = 'stand'; this.stiff = 1; this.pin = null; }
+  reset() { this.dead = false; this.stun = 0; this.hp = this.max; this.gone = false; this.whole(); this.tug = null; this.base.copy(this.home); this.face = 0; names.forEach((n, i) => { this.p[i].set(...this.P[n]).add(this.home); this.o[i].copy(this.p[i]); }); this.state = 'stand'; this.stiff = 1; this.pin = null; }
 }
 const _v = new V3(), _w = new V3(), STRAW = new THREE.Color(.62, .46, .18);
 export { names as JOINT, at as AT };

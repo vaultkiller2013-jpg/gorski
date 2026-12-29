@@ -17,6 +17,16 @@ A VR anime powers game in the browser. **Play:** https://vaultkiller2013-jpg.git
 - **Palm combo**: hold the dummy with grip and hit it 3 times with your other open palm.
 - **Change character**: click either thumbstick in VR, or press the Character button on the page. You can play as Gojo or Sukuna.
 
+### Playing as Luffy
+
+- Both triggers make a fist, either one alone points. Punches stretch out to whoever you aim at. He uses Haki instead of Cursed Energy.
+- **Gum Gum Pistol**: put one hand behind your back so the arm stretches, then punch forward. **Bazooka**: the same with both hands. **Rifle**: circle one hand until it buzzes, pull it behind your back, then punch.
+- **Haki**: X and A together. With it on, one stretched arm catches fire and becomes **Red Hawk**; both make a Haki Bazooka.
+- **Conqueror's Haki**: B and Y together. **Observation Haki**: point straight up right in front of your eye and hold.
+- **Gear 2**: hold a fist on the ground, again to stop. **Gear 3**: hold a fist at your mouth to blow it up, again to shrink it. Works on either hand.
+- **Gum Gum Gatling**: press A twice with a fist out, in normal form or Gear 2.
+- Lost arms grow back by themselves after a few seconds.
+
 ### Playing as Sukuna
 
 - Trigger puts two fingers up, grip makes a flat hand, both make a fist. His Cursed Energy is red, his hits land 1.6 times as hard as Gojo's, and he heals 1.5 times as fast.

@@ -90,7 +90,7 @@ export function buildWorld(scene) {
 }
 
 export function buildSign(scene) {
-  const s = new THREE.Group(), g = board(GOJO), k = board(SUKUNA); k.visible = false; s.add(g, k); s.position.set(3.9, 0, .9); s.scale.setScalar(1.25); s.rotation.y = -.85; scene.add(s); s.who = (w) => { g.visible = w === 'gojo'; k.visible = !g.visible; }; return s;
+  const s = new THREE.Group(), g = board(GOJO), k = board(SUKUNA), l = board(LUFFY); k.visible = l.visible = false; s.add(g, k, l); s.position.set(3.9, 0, .9); s.scale.setScalar(1.25); s.rotation.y = -.85; scene.add(s); s.who = (w) => { g.visible = w === 'gojo'; k.visible = w === 'sukuna'; l.visible = w === 'luffy'; }; return s;
 }
 const GOJO = ({ head, line }) => {
   head('Hands', '#d8b46a'); line('Grip: point.  Trigger: two fingers.  Both: fist.  None: palm.');
@@ -103,6 +103,21 @@ const GOJO = ({ head, line }) => {
   head('Infinite Void', '#b9c8ff'); line('Press B by itself. Press B again to end it early.');
   head('Saw', '#ff6a5c'); line('Lower an arm onto the blade. To grow it back, turn on'); line('Cursed Energy, then press B and Y together.'); line('Press them twice fast to heal in one second.');
   head('Close up', '#d8b46a'); line('Hold the dummy with grip, hit it 3 times with a palm.'); line('With Cursed Energy, a fist that connects has a 1 in 3'); line('chance of a Black Flash.');
+  head('Change character', '#9fd0ff'); line('Click either thumbstick.');
+}, LUFFY = ({ head, line }) => {
+  head('Hands', '#d8b46a'); line('Both triggers: fist.  Grip or trigger: point.');
+  head('Punch', '#ffb02e'); line('Any punch stretches out to whoever you aim at.');
+  head('Gum Gum Pistol', '#ffb02e'); line('Put one hand behind your back to stretch it, then punch.');
+  head('Gum Gum Bazooka', '#ffb02e'); line('Both hands behind your back, then throw them forward.');
+  head('Gum Gum Rifle', '#ffb02e'); line('Circle one hand until it buzzes, pull it behind your back,'); line('then punch. Whoever you hit spins with your fist.');
+  head('Gum Gum Gatling', '#ffb02e'); line('Make a fist and press A twice. Not in Gear 3.');
+  head('Haki', '#c9a6ff'); line('Press X and A together. Your arms harden and hit harder.');
+  head('Red Hawk', '#ff7a3c'); line('With Haki on, stretch one hand back until it catches'); line('fire, then punch.');
+  head('Conqueror\u2019s Haki', '#ff6a5c'); line('Press B and Y together.');
+  head('Observation Haki', '#ff6a5c'); line('Point straight up right in front of your eye and hold.');
+  head('Gear 2', '#ff9aa8'); line('Hold your fist on the ground. Do it again to stop.');
+  head('Gear 3', '#ffb02e'); line('Bring your fist to your mouth and hold it there to blow.'); line('Works on either hand. Blow again to shrink it.');
+  head('Saw', '#ff6a5c'); line('Lost arms grow back by themselves.');
   head('Change character', '#9fd0ff'); line('Click either thumbstick.');
 }, SUKUNA = ({ head, line }) => {
   head('Hands', '#d8b46a'); line('Trigger: two fingers.  Grip: flat hand.  Both: fist.');

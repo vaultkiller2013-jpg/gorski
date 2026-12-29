@@ -33,17 +33,35 @@ void main(){ vA=vec2(arm,skinp); vP=position;
   gl_Position=projectionMatrix*viewMatrix*vec4(w,1.);
 }`;
 const LOOSE = `uniform float uMirrorX; attribute float arm,skinp; varying vec2 vUv; varying vec3 vN,vW,vP; varying vec2 vA; void main(){ vA=vec2(arm,skinp); vP=position; vUv=uv; vN=mat3(modelMatrix)*normal; vec3 w=(modelMatrix*vec4(position,1.)).xyz; vW=w; if(uMirrorX>-90.) w.x=2.*uMirrorX-w.x; gl_Position=projectionMatrix*viewMatrix*vec4(w,1.); }`;
+// Luffy's skin: Gear 2 turns it pink and wet, Haki turns it to black steel.
+export const RUBBER_GLSL = /* glsl */`
+uniform vec4 uRub[2]; uniform float uPink;
+float hakiAt(float t,float k,vec3 p){ return k<=0.?0.:smoothstep(-.012,.012,t-(.76-k*.62)+(n3(p*38.)-.5)*.07); }
+vec3 rubber(vec3 c,float skin,float hk,vec3 n,vec3 v,float rim){
+  float s=max(dot(reflect(-uSun,n),v),0.), up=max(dot(reflect(-normalize(vec3(-.5,.6,-.3)),n),v),0.);
+  if(uPink>.001){ float k=uPink*skin; c=mix(c,c*vec3(1.06,.60,.62)+vec3(.085,.0,.012),k); c+=(vec3(1.,.72,.72)*smoothstep(.86,.97,s)*.38+vec3(1.,.35,.38)*rim*.45)*k; }
+  if(hk>.001){ vec3 b=vec3(.010,.008,.016)+vec3(.045,.035,.075)*smoothstep(.0,.5,dot(n,uSun)); b+=vec3(.62,.60,.78)*smoothstep(.80,.93,s)+vec3(.11,.10,.17)*smoothstep(.72,.9,up)+vec3(.10,.05,.17)*rim*1.6; c=mix(c,b,hk*skin); }
+  return c; }`;
 const FRAG = /* glsl */`
 uniform sampler2D map,shade; uniform vec3 uSun,uCam,uAura,uTone; uniform float uMirrorX,uKeep,uVT,uHoleG; uniform vec4 uHole; uniform vec4 uArm[2],uVoid,uWound[16],uWoundD[16]; varying vec2 vUv; varying vec3 vN,vW,vP; varying vec2 vA; ${GLOW_GLSL} ${NOISE_GLSL}
+#if defined(RUBBER) || defined(SKIN)
+${RUBBER_GLSL}
+#endif
 void main(){
   // arms can be missing past a point: uArm = skin edge, cloth edge, glow of regrowth, on + bloodstain
   float ta=abs(vA.x),grow=0.,wet=0.;
   if(uKeep>0.){ if(ta<uKeep) discard; wet=exp(-(ta-uKeep)*30.); }
   else if(ta>.001){ vec4 A=vA.x>0.?uArm[1]:uArm[0]; if(A.w>.5){ float e=(vA.y>.5?A.x:A.y)+(n3(vP*150.)-.5)*(.003+A.z*.02)-ta; if(e<0.) discard; grow=exp(-e*42.)*A.z; wet=exp(-e*26.)*(A.w-1.); } }
+  #ifdef RUBBER
+  if(ta>.41&&ta<.519&&(vA.x>0.?uRub[1].x:uRub[0].x)>.5) discard; // the stretched part is drawn by luffy.js
+  #endif
   vec3 n=normalize(vN); vec3 cam=uCam; if(uMirrorX>-90.) cam.x=2.*uMirrorX-cam.x;
   vec3 v=normalize(cam-vW); if(dot(n,v)<0.) n=-n;
   float l=smoothstep(.02,.12,dot(n,uSun));
   vec3 c=mix(texture2D(shade,vUv).rgb*vec3(.86,.9,1.05),texture2D(map,vUv).rgb,l);
+  #ifdef CUT
+  { vec3 q=texture2D(map,vUv).rgb; if(max(q.r,max(q.g,q.b))<.008) discard; } // torn edges and gaps in the straw
+  #endif
   #ifdef HOLE
   if(uHole.w>.001&&vP.z<uHole.z){ vec2 h=vP.xy-uHole.xy; float t=atan(h.y,h.x), q=length(h)-uHole.w*(1.+.10*sin(t*5.+3.1)+.07*sin(t*9.+1.)+.05*sin(t*17.)); if(q<0.) discard; wet=max(wet,exp(-q*38.)*.75); wet=max(wet,exp(-abs(h.x+.006*sin(vP.y*60.))*70.)*smoothstep(0.,-.02,h.y)*smoothstep(-.30,-.05,h.y)*.62*smoothstep(.02,.05,uHole.w)); grow+=exp(-q*60.)*uHoleG; }
   #endif
@@ -56,6 +74,13 @@ void main(){
   float rim=pow(1.-max(dot(n,v),0.),3.); float vd=uVoid.w*step(length(vW.xz-uVoid.xy),uVoid.z); c*=mix(vec3(1.),mix(vec3(.62,.66,1.),vec3(.86,.60,.58),uVT),vd); c+=mix(vec3(.45,.6,1.),vec3(1.4,.22,.16),uVT)*rim*vd*.55;
   c+=vec3(.55,.7,.9)*rim*.16*(.4+l);
   vec3 e=energyLight(vW,n); c+=(c*1.6+.09)*e+e*rim*.5+uAura*rim+(uTone*1.5+vec3(.7)*grow)*grow;
+  #if defined(RUBBER) || defined(SKIN)
+  #ifdef SKIN
+  c=rubber(c,1.,0.,n,v,rim);
+  #else
+  vec3 mq=texture2D(map,vUv).rgb; c=rubber(c,max(vA.y,step(mq.r*.30,mq.g)*step(mq.g*.38,mq.b)),hakiAt(ta,vA.x>0.?uRub[1].y:uRub[0].y,vP),n,v,rim);
+  #endif
+  #endif
   gl_FragColor=vec4(c,1.);
   #include <colorspace_fragment>
 }`;
@@ -70,6 +95,7 @@ function clothWeight(name, x, y, z) {
     return Math.max(hem, arm, body);
   }
   if (/Bottom/.test(name)) return .75 * smooth(.95, .5, y) * smooth(.03, .2, y);
+  if (/Hat/.test(name)) return 0;
   if (/Hair/.test(name)) return .55 * smooth(.09, .2, Math.hypot(x, y - 1.72, z));
   return 0;
 }
@@ -88,6 +114,7 @@ const POSES = {
   point: { t: [.28, .95], f: [[-.13, -.12, 0], [1.42, 1.65, 0], [1.46, 1.65, 0], [1.46, 1.6, 0]] },
   cross: { t: [.42, 1.0], f: [[.06, .10, -.20], [-.16, -.02, .20], [1.46, 1.65, 0], [1.46, 1.6, 0]] },
   two:   { t: [.28, 1.0], f: [[-.13, -.13, -.03], [-.14, -.13, .03], [1.46, 1.65, 0], [1.46, 1.6, 0]] },
+  thumb: { t: [-.55, -.25], f: [[1.36, 1.7, 0], [1.42, 1.7, 0], [1.46, 1.65, 0], [1.46, 1.6, 0]] },
   fist:  { t: [.3, .9], f: [[1.36, 1.7, 0], [1.42, 1.7, 0], [1.46, 1.65, 0], [1.46, 1.6, 0]] },
   grab:  { t: [-.1, .25], f: [[.42, .55, .12], [.46, .6, .02], [.5, .62, -.08], [.55, .66, -.18]] },
   palm:  { t: [-.35, -.1], f: [[-.16, -.12, .16], [-.16, -.12, .04], [-.14, -.10, -.08], [-.12, -.08, -.2]] },
@@ -110,21 +137,22 @@ function basis(dir, hint, out) {
 export const LOOKS = {
   gojo: { file: 'gojo', eye: new V3(0, 1.735, -0.125), curl: 0, name: 'gojo', heal: 1, bare: false, shade: (k) => k, energy: [.015, .07, .2], tone: [.12, .5, 1] },
   sukuna: { file: 'sukuna', eye: new V3(0, 1.735, -0.062), curl: .22, name: 'sukuna', heal: 1.5, bare: true, shade: (k) => 'S' + k, energy: [.17, .008, .012], tone: [1, .12, .07] },
+  luffy: { file: 'luffy', eye: new V3(0, 1.735, -0.085), curl: 0, name: 'luffy', heal: 1.6, bare: false, rubber: true, shade: () => 'luffy', energy: [.05, .012, .07], tone: [1, .3, .3] },
 };
 export class Avatar {
   static async load(scene, name = 'gojo', opt = {}) {
     const look = LOOKS[name];
     const tl = new THREE.TextureLoader();
     const shadeTex = (k) => tl.loadAsync(`assets/shade_${look.shade(k)}.png`).then((t) => { t.flipY = false; t.colorSpace = THREE.SRGBColorSpace; return t; });
-    const [gltf, A, B, H, T] = await Promise.all([new GLTFLoader().loadAsync(`assets/${look.file}.glb`), ...['Accessory', 'Bottom', 'Hair', 'Top'].map(shadeTex)]);
-    return new Avatar(scene, gltf.scene, { Accessory: A, Bottom: B, Hair: H, Top: T, Shoe: B }, look, opt);
+    const [gltf, A, B, H, T] = await Promise.all([new GLTFLoader().loadAsync(`assets/${look.file}.glb`), ...(look.rubber ? [shadeTex('')] : ['Accessory', 'Bottom', 'Hair', 'Top'].map(shadeTex))]);
+    return new Avatar(scene, gltf.scene, look.rubber ? { Accessory: A, Bottom: A, Hair: A, Top: A, Shoe: A } : { Accessory: A, Bottom: B, Hair: H, Top: T, Shoe: B }, look, opt);
   }
 
   constructor(scene, root, shades, look, opt) {
     this.look = look; this.eye = look.eye; this.opt = opt; this.scene = scene;
     this.root = root; scene.add(root); root.updateMatrixWorld(true);
     this.bones = {}; this.rest = {}; this.head = []; this.mirror = [];
-    this.uni = { uSwing: { value: new V3() }, uFlutter: { value: 0 }, uLift: { value: 0 }, uCam: { value: new V3() }, uAura: { value: new V3() }, uTone: { value: new V3(...look.tone) }, uSun: { value: SUN }, uArm: { value: [new THREE.Vector4(9, 9, 0, 0), new THREE.Vector4(9, 9, 0, 0)] }, uLeg: { value: [new THREE.Vector4(9, 9, 0, 0), new THREE.Vector4(9, 9, 0, 0)] }, uNeck: { value: [new THREE.Vector4(9, 9, 0, 0), new THREE.Vector4(9, 9, 0, 0)] }, uKeep: { value: 0 }, uHole: { value: new THREE.Vector4() }, uHoleG: { value: 0 }, uWound: { value: Array.from({ length: 16 }, () => new THREE.Vector4(0, -9, 0, 0)) }, uWoundD: { value: Array.from({ length: 16 }, () => new THREE.Vector4(1, 0, 0, 0)) } }; this.mirrorX = MIRROR_X;
+    this.uni = { uSwing: { value: new V3() }, uFlutter: { value: 0 }, uLift: { value: 0 }, uCam: { value: new V3() }, uAura: { value: new V3() }, uTone: { value: new V3(...look.tone) }, uSun: { value: SUN }, uArm: { value: [new THREE.Vector4(9, 9, 0, 0), new THREE.Vector4(9, 9, 0, 0)] }, uLeg: { value: [new THREE.Vector4(9, 9, 0, 0), new THREE.Vector4(9, 9, 0, 0)] }, uNeck: { value: [new THREE.Vector4(9, 9, 0, 0), new THREE.Vector4(9, 9, 0, 0)] }, uKeep: { value: 0 }, uRub: { value: [new THREE.Vector4(), new THREE.Vector4()] }, uPink: { value: 0 }, uHole: { value: new THREE.Vector4() }, uHoleG: { value: 0 }, uWound: { value: Array.from({ length: 16 }, () => new THREE.Vector4(0, -9, 0, 0)) }, uWoundD: { value: Array.from({ length: 16 }, () => new THREE.Vector4(1, 0, 0, 0)) } }; this.mirrorX = MIRROR_X;
     const meshes = [];
     root.traverse((o) => {
       if (o.isBone) { this.bones[o.name] = o; this.rest[o.name] = { p: o.getWorldPosition(new V3()), q: o.getWorldQuaternion(new Q4()), l: o.quaternion.clone() }; }
@@ -137,7 +165,7 @@ export class Avatar {
       m.geometry.setAttribute('cloth', new THREE.BufferAttribute(w, 1));
       m.geometry.setAttribute('soft', softNormals(m.geometry));
       if (/Top/.test(src.name)) this._arms(m, src); if (leg) { this._legs(m); (this.legs ||= []).push(m); } if (face) this._neck(m);
-      const make = (mirrorX, extra) => new THREE.ShaderMaterial({ defines: { ...(opt.wounds ? { WOUNDS: 1 } : {}), ...(/Suk_Top/.test(src.name) ? { HOLE: 1 } : {}) },
+      const make = (mirrorX, extra) => new THREE.ShaderMaterial({ defines: { ...(opt.wounds ? { WOUNDS: 1 } : {}), ...(/Suk_Top/.test(src.name) ? { HOLE: 1 } : {}), ...(/Luf_Top/.test(src.name) ? { RUBBER: 1 } : /Luf_Skin/.test(src.name) ? { SKIN: 1 } : {}), ...(/Luf_(Top|Hat)/.test(src.name) ? { CUT: 1 } : {}) },
         vertexShader: VERT, fragmentShader: FRAG, side: THREE.DoubleSide, ...extra,
         uniforms: { ...world, ...this.uni, map: { value: src.map }, shade: { value: shades[kind] }, uArm: leg ? this.uni.uLeg : face ? this.uni.uNeck : this.uni.uArm, uMirrorX: { value: mirrorX } },
       });
@@ -163,6 +191,7 @@ export class Avatar {
     this.top = m; const g = m.geometry, p = g.attributes.position, N = p.count, arm = new Float32Array(N), bare = new Float32Array(N), names = m.skeleton.bones.map((b) => b.name), si = g.attributes.skinIndex, sw = g.attributes.skinWeight;
     ['Left', 'Right'].forEach((s, i) => { const S = this.rest[`bone_${s}Arm`].p, u = this.rest[`bone_${s}Hand`].p.clone().sub(S), len = u.length() / .518, on = names.map((n) => new RegExp(`^bone_${s}(Arm|ForeArm|Hand|_Finger|_Weapon)`).test(n)), hand = names.map((n) => new RegExp(`^bone_${s}(Hand|_Finger|_Weapon)`).test(n));
       u.normalize(); for (let k = 0; k < N; k++) { let w = 0; for (let q = 0; q < 4; q++) if (on[si.getComponent(k, q)]) w += sw.getComponent(k, q); if (w > .3) arm[k] = (i ? 1 : -1) * Math.max(.0011, _d.fromBufferAttribute(p, k).sub(S).dot(u) / len) * smooth(.3, .6, w); } });
+    if (this.look.rubber) for (let k = 0; k < N; k++) if (Math.abs(arm[k]) > .5) { const s = arm[k] < 0 ? 'Left' : 'Right', to = names.indexOf(`bone_${s}Hand`); for (let q = 0; q < 4; q++) if (/Arm$/.test(names[si.getComponent(k, q)])) si.setComponent(k, q, to); } // the fist comes away clean when the arm stretches
     // hands are separate shells from the jacket: follow the triangles from a fingertip
     const par = Int32Array.from({ length: N }, (_, i) => i), f = (i) => { while (par[i] !== i) i = par[i] = par[par[i]]; return i; }, seen = new Map(), ix = g.index;
     for (let i = 0; i < N; i++) { const k = [p.getX(i), p.getY(i), p.getZ(i)].map((v) => Math.round(v * 5e3)).join(); if (seen.has(k)) par[f(i)] = f(seen.get(k)); else seen.set(k, i); }
@@ -311,7 +340,8 @@ export class Avatar {
       this.setWorld(`bone_${H.s}Clav`, Qc.clone().multiply(roll).multiply(this.rest[`bone_${H.s}Clav`].q));
       const hint = new V3(side * .45, -.75, .55).applyQuaternion(Qc);
       this.limb(`bone_${H.s}Arm`, `bone_${H.s}ForeArm`, `bone_${H.s}Hand`, wrist, hint, new V3(0, 0, 1), Qc, Qh);
-      this.setWorld(`bone_${H.s}Hand`, Qh.clone().multiply(this.rest[`bone_${H.s}Hand`].q), wrist);
+      const hb = this.bones[`bone_${H.s}Hand`]; if (this.look.rubber) hb.scale.setScalar(h.far ? h.far.k : 1); // a stretched arm: the hand is far from where the arm ends
+      if (h.far) { this.wrist ||= [new V3(), new V3()]; this.wrist[i].copy(wrist); this.setWorld(`bone_${H.s}Hand`, (h.far.q ? h.far.q.clone().multiply(H.inv) : Qh.clone()).multiply(this.rest[`bone_${H.s}Hand`].q), h.far.p); } else this.setWorld(`bone_${H.s}Hand`, Qh.clone().multiply(this.rest[`bone_${H.s}Hand`].q), wrist);
       this.poseFingers(i, h, dt);
       const palm = i === 0 ? 1 : -1;
       this.palm[i].set(palm * .075, -.02, 0).multiplyScalar(s).applyQuaternion(h.q).add(h.p);

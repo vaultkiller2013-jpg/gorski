@@ -307,3 +307,54 @@ for side in (0, 1):
     x += on * (1.1 * drive(sweep(ecurve(q, (0, 300), (.14, 58), (3.5, 24))) * np.exp(-q * 2.1), 5) + .22 * sum(np.sin(2 * np.pi * f * (1 + .002 * side) * t) * np.exp(-q * k) for f, k in [(2093, 3), (3140, 4), (4710, 5.5), (6270, 8)])) + crackle(d, lambda s: (s > .12) * 190 * np.exp(-s * 2.6), 700, 6000, .03) * .7
     L.append(room(x, 2.8, .42, 5200, .016 + .013 * side)[:int(4.6 * SR)])
 save('world_cut', np.stack(L), peak=.95)
+
+# ---------------- Luffy: rubber, steam, steel and a will that flattens crowds ----------------
+def thud(d, f0, f1, k, g=4): t = T(d); return drive(sweep(ecurve(t, (0, f0), (.09, f1), (d, f1 * .6))) * np.exp(-t * k), g)
+# stretch: rubber creaking tighter and tighter
+d = .75; t = T(d); f = ecurve(t, (0, 70), (d, 330)) * (1 + .05 * np.sin(2 * np.pi * 13 * t)); g = .5 + .5 * np.maximum(0, saw(ecurve(t, (0, 24), (d, 75))))
+x = drive(saw(f) * g, 2.4) * .5 + .4 * np.sin(2 * np.pi * np.cumsum(f * 2.02) / SR) * g + shaped(d, lambda s, q: band(q, 900 * 2 ** (1.8 * s / d), .4)) * .7
+save('stretch', room(x * curve(t, (0, 0), (.05, .8), (d * .85, 1), (d, 0)), .4, .18))
+# whip: a quick rubbery "pew" for ordinary punches
+d = .3; t = T(d); save('whip', room(shaped(d, lambda s, q: band(q, 700 * 2 ** (2.6 * np.sin(np.pi * min(1, s / .22))), .6) * np.exp(-((s - .08) / .06) ** 2) * 2.4) + .45 * sweep(ecurve(t, (0, 260), (.09, 980), (d, 420))) * np.exp(-t * 16), .4, .2))
+# snap: the arm lets go like a giant elastic band
+d = .7; t = T(d); tw = sum(np.sin(2 * np.pi * np.cumsum(ecurve(t, (0, q * 2.3), (.05, q), (d, q * .86)) * (1 + .03 * np.sin(2 * np.pi * 27 * t))) / SR) * np.exp(-t * k) * a for q, k, a in [(118, 7, 1), (241, 9, .6), (367, 12, .4), (612, 16, .25)])
+save('snap', room(drive(tw, 2.5) + shaped(d, lambda s, q: band(q, 3600 * 2 ** (-3 * s), 1.1) * np.exp(-s * 38) * 3.2 + band(q, 900, .8) * np.exp(-((s - .1) / .07) ** 2) * 1.2), .8, .25))
+# hit: a fist arriving from a long way off
+d = .9; t = T(d); save('rubber_hit', room(1.2 * thud(d, 230, 58, 7, 6) + shaped(d, lambda s, q: band(q, 1500, 1.3) * np.exp(-s * 48) * 4 + band(q, 300, 1) * np.exp(-s * 14) * 1.5) + .3 * sweep(ecurve(t, (0, 700), (.12, 210), (d, 130))) * np.exp(-t * 11), 1.2, .32))
+# giant fist: a building landing on something
+d = 3.2; t = T(d); L = []
+for ch in range(2): L.append(room(1.4 * thud(d, 150, 38, 1.7, 7) + .7 * thud(d, 420, 90, 6, 5) + shaped(d, lambda s, q: band(q, 1100, 1.6) * np.exp(-s * 22) * 4 + band(q, 160, 1.1) * np.exp(-s * 1.9) * 2.2) + crackle(d, lambda s: 130 * np.exp(-s * 2.2), 300, 2600, .03) * .9, 2.4, .4, 3800, .014 + .01 * ch)[:int(3.8 * SR)])
+save('giant_hit', np.stack(L), peak=.95)
+# drill: a twisted arm unwinding into someone
+d = .8; t = T(d); r = ecurve(t, (0, 16), (.5, 30), (d, 12)); am = .5 + .5 * np.sin(2 * np.pi * np.cumsum(r) / SR); x = shaped(d, lambda s, q: band(q, 620 * 2 ** (1.2 * s), .7) + .5 * band(q, 2600, .7)) * 1.7 * am + drive(saw(r * 5.1) * am, 3) * .45 + .4 * np.sin(2 * np.pi * np.cumsum(r * 9) / SR) * am
+save('drill', room(x * curve(t, (0, .2), (.06, 1), (.6, 1), (d, 0)), .6, .22))
+# inflate: breath into the thumb, then the fist swelling up
+d = 1.25; t = T(d); br = shaped(d, lambda s, q: band(q, 1500 * 2 ** (.9 * s), .8) * (np.clip(s / .1, 0, 1)) * (s < .8) * 1.6); f = ecurve(t, (0, 60), (.75, 210), (.95, 74), (d, 60)); cr = drive(saw(f * (1 + .06 * np.sin(2 * np.pi * 17 * t))), 2) * curve(t, (0, 0), (.25, .25), (.75, .6), (.85, .9), (d, 0))
+pop = np.zeros(len(t)); k = int(.8 * SR); q = thud(d, 260, 62, 9, 5); pop[k:] = q[:len(t) - k] * 1.3; save('inflate', room(br + cr * .8 + pop, .7, .22))
+# deflate: air squealing out
+d = .8; t = T(d); f = ecurve(t, (0, 520), (.5, 230), (d, 110)) * (1 + .09 * np.sin(2 * np.pi * 31 * t)); save('deflate', room((drive(saw(f), 2) * (.5 + .5 * np.sin(2 * np.pi * 47 * t)) * .5 + shaped(d, lambda s, q: band(q, 2600 * 2 ** (-1.4 * s), .8)) * 1.3) * curve(t, (0, 0), (.03, 1), (.5, .6), (d, 0)), .5, .2))
+# Gear 2: fist to the ground, blood pumping faster, steam bursting out
+d = 2.6; t = T(d); L = []; beats = [.0, .30, .56, .78, .97, 1.13, 1.27]
+for ch in range(2):
+    x = shaped(d, lambda s, q: (band(q, 5200, 1.) * 1.5 + band(q, 1800, .9)) * (np.exp(-((s - .12) / .10) ** 2) * 1.1 + (s > 1.2) * np.exp(-(s - 1.2) * 2.1) * 2.6)) + .9 * fit(thud(1., 170, 48, 5, 5), len(t))
+    for n, b in enumerate(beats): i = int(b * SR); h = thud(.34, 150 + n * 14, 52 + n * 4, 13, 5) * (.6 + n * .09); x[i:i + len(h)] += h[:len(x) - i]
+    x += .28 * sweep(ecurve(t, (0, 90), (1.25, 640), (1.4, 210), (d, 120))) * curve(t, (0, 0), (1.2, 1), (1.5, .4), (d, 0)); L.append(room(x, 1.4, .28, 5200, .012 + .011 * ch)[:int(3.2 * SR)])
+save('gear2', np.stack(L))
+d = 4.5; t = T(d); save('steam_loop', loop(shaped(d, lambda s, q: band(q, 4600, .9) * (.7 + .3 * np.sin(2 * np.pi * s * 1.0)) + .4 * band(q, 900, .8)) + .5 * sum(np.exp(-((t % .5 - o) / .035) ** 2) * a for o, a in [(.06, 1), (.2, .6)]) * np.sin(2 * np.pi * 55 * t)), True, .7)
+# Armament Haki: skin turning to iron
+d = 1.3; t = T(d); m = sum(np.sin(2 * np.pi * f * t + 2 * np.exp(-t * 9)) * np.exp(-t * k) * a for f, k, a in [(311, 5, .7), (523, 6, .55), (847, 7, .45), (1370, 9, .35), (2217, 12, .25), (3587, 16, .15)]); save('haki_on', room(drive(m, 1.6) * .8 * curve(t, (0, 0), (.004, 1), (d, 1)) + 1.1 * thud(d, 200, 46, 5, 6) + shaped(d, lambda s, q: band(q, 2200 * 2 ** (-2 * s), 1.) * np.exp(-s * 11) * 1.8), 1.5, .35))
+# Conqueror's Haki: a pressure drop, then the sky cracks
+d = 5.2; t = T(d); L = []
+for ch in range(2):
+    x = 1.7 * drive(sweep(ecurve(t, (0, 95), (.4, 34), (d, 21))) * curve(t, (0, 0), (.02, 1), (1, .8), (d, 0)), 6) + shaped(d, lambda s, q: band(q, 260, 1.4) * np.exp(-s * 1.1) * 2.4 + band(q, 2800, 1.3) * np.exp(-s * 13) * 3 + band(q, 90, .8) * np.exp(-s * .7) * 1.5) + crackle(d, lambda s: 260 * np.exp(-s * 1.7), 400, 6500, .03) * 1.5
+    x += .22 * sum(np.sin(2 * np.pi * f * t + 3 * np.sin(2 * np.pi * 3.1 * t + ch)) for f in (73, 110, 147)) * np.exp(-t * 1.1); L.append(room(x, 3.2, .5, 4200, .015 + .012 * ch)[:int(6 * SR)])
+save('conqueror', np.stack(L), peak=.95)
+# Observation Haki: everything goes quiet but one clear note
+d = 2.6; t = T(d); L = []
+for ch in range(2): L.append(room(sum(np.sin(2 * np.pi * f * (1 + .0025 * (ch - .5)) * t) * curve(t, (0, 0), (.05, 1), (.4, .6), (d, 0)) * a for f, a in [(1318, .5), (1976, .35), (2637, .22), (164.8, .5), (82.4, .5)]) + shaped(d, lambda s, q: band(q, 420 * 2 ** (3.2 * np.exp(-s * 5)), .7) * np.exp(-s * 3.5) * 1.8), 2.4, .5, 6000, .014 + .012 * ch)[:int(3.6 * SR)])
+save('observe', np.stack(L))
+# Gatling: fists too fast to count
+d = 3.5; t = T(d); r = 26; ph = (t * r) % 1; kn = np.floor(t * r).astype(int); var = rng.uniform(.65, 1.1, kn.max() + 2)[kn]; pit = rng.uniform(.85, 1.2, kn.max() + 2)[kn]
+x = var * (np.sin(2 * np.pi * 105 * pit * ph / r * (1 + 2 * np.exp(-ph * 9))) * np.exp(-ph * 4) * 1.1 + shaped(d, lambda s, q: band(q, 1500, 1.1)) * np.exp(-ph * 7) * 1.7) + shaped(d, lambda s, q: band(q, 700 * 2 ** (.6 * np.sin(2 * np.pi * 4 * s)), .6)) * .6
+save('gatling_loop', loop(drive(x, 1.6), .3), True, .8)
+d = 4.0; t = T(d); save('hawk_loop', loop(fire(d, 1.5) * 1.1 + crackle(d, lambda q: 30 + 0 * q, 900, 6000, .012) * .8), True, .8)

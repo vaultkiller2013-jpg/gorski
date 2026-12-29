@@ -20,7 +20,7 @@ export const TUNE = {
   hurt: { fist: 20, ceFist: 90, black: 2.5, wind: 70, palm: [40, 50, 130], bluePerSec: 45, maxBluePerSec: 95, maxBlueEnd: 700, red: 300 },
   punchSpeed: 2, punchPower: 13, palmSpeed: 1.1, palmHits: 3, palmLaunch: 27,
 };
-const WIND = new THREE.Color(.72, .86, 1), HOT = new THREE.Color(1, .45, .35), DUST = new THREE.Color(.62, .55, .42);
+const HAKI = new THREE.Color(.42, .16, .75), WIND = new THREE.Color(.72, .86, 1), HOT = new THREE.Color(1, .45, .35), DUST = new THREE.Color(.62, .55, .42);
 
 // Watches both hands draw circles. Works for hands orbiting each other or
 // going round an imaginary ball together. Straight shakes and swings don't count.
@@ -52,8 +52,8 @@ export class CircleDetector {
 // Everything a character starts clean with when you swap.
 export class Powers {
   become(who, avatar) {
-    if (this.ce) this.setCE(false); this.ceK = 0; if (this.hold) { this.dummy.release(); this.hold = null; } this.domain?.stop(); this.shrine?.stop(); this.heart?.clear(); if (this.purple.busy) this.purple.cancel(true); this.sukuna.clear(); for (const b of this.blues) if (b.on) this.implode(b); this.circle.clear();
-    this.reds.forEach((r) => { if (r.snd) r.snd.stop(); r.snd = null; r.said = false; r.t = r.win = 0; r.max = false; r.vis.set(r.p, 0, 0, 0); }); this.who = who; this.avatar = avatar; this.tone = who === 'gojo' ? BLUE : RED; this.mul = who === 'gojo' ? 1 : TUNE.sukuna; this.say('play-' + who);
+    if (this.ce) this.setCE(false); this.ceK = 0; if (this.hold) { this.dummy.release(); this.hold = null; } this.domain?.stop(); this.shrine?.stop(); this.heart?.clear(); if (this.purple.busy) this.purple.cancel(true); this.sukuna.clear(); this.luffy?.clear(); for (const b of this.blues) if (b.on) this.implode(b); this.circle.clear();
+    this.reds.forEach((r) => { if (r.snd) r.snd.stop(); r.snd = null; r.said = false; r.t = r.win = 0; r.max = false; r.vis.set(r.p, 0, 0, 0); }); this.who = who; this.avatar = avatar; this.tone = who === 'gojo' ? BLUE : who === 'luffy' ? HAKI : RED; this.mul = who === 'gojo' ? 1 : TUNE.sukuna; this.say('play-' + who);
   }
   constructor(scene, fx, foes, avatar, land, hud) {
     Object.assign(this, { fx, foes, dummy: foes[0], avatar, hud }); this.who = 'gojo'; this.tone = BLUE; this.mul = 1; this.ce = false; this.ceT = 0; this.ceK = 0; this.pressed = false; this.headP = new V3(); this.dot = 0; this.dotT = 0; this.purple = new Purple(scene, this, land);
@@ -75,13 +75,14 @@ export class Powers {
   later(s, fn) { this.timers.push({ t: this.clock + s, fn }); }
   // Cursed Energy: X and A together. Every technique and the wind on punches needs it.
   setCE(on) {
-    const { parts, arcs, shocks, sound } = this.fx, p = this.headP.clone().setY(this.headP.y * .55); if (on === this.ce) return; this.ce = on; this.ceT = 0; this.say(on ? 'ce-on' : 'ce-off'); sound.play(on ? 'ce_on' : 'ce_off', { vol: on ? 1.4 : .9 }); this.both(on ? 1 : .4, on ? 350 : 120);
+    const { parts, arcs, shocks, sound } = this.fx, p = this.headP.clone().setY(this.headP.y * .55); if (on === this.ce) return; this.ce = on; this.ceT = 0; this.say(on ? 'ce-on' : 'ce-off'); if (this.who === 'luffy') { this.luffy.coat(on); return; } sound.play(on ? 'ce_on' : 'ce_off', { vol: on ? 1.4 : .9 }); this.both(on ? 1 : .4, on ? 350 : 120);
     if (on) { const BLUE = this.tone; shocks.add('disc', p, BLUE, .3, 6, .8); shocks.add('disc', p, WHITE, .2, 3, .5); shocks.add('shell', p, BLUE, .3, 4, .7); parts.chips(p, 1.6, 60, 5, 3); parts.smoke(new V3(p.x, .2, p.z), .5, 8, DUST, 4, .7); this.boomRing(p, BLUE, .8, 13);
       for (let i = 0; i < 70; i++) { const a = rand(6.28), r = rand(.3, .8); parts.add({ p: new V3(p.x + Math.cos(a) * r, rand(.1, 1.2), p.z + Math.sin(a) * r), v: new V3(Math.cos(a) * .5, rand(2, 7), Math.sin(a) * .5), c: Math.random() < .2 ? WHITE : BLUE, s: rand(.01, .028), life: rand(.4, 1), drag: 1.4, st: .06 }); } for (let i = 0; i < 6; i++) arcs.add(p, p.clone().addScaledVector(randDir(), rand(.7, 1.5)), BLUE, .012, .25, .35); }
     else { const BLUE = this.tone; if (this.purple.busy) this.purple.cancel(); for (const b of this.blues) if (b.on && (b.state === 'hover' || b.state === 'held')) this.implode(b); this.circle.clear(); parts.outflow(p, .4, BLUE, 40, 1.5, .01, .8); }
   }
   needCE() { this.hud.hint('Press X + A for Cursed Energy'); }
   aura(dt) { // flames that climb the body while it is on
+    if (this.who === 'luffy') { this.ceT += dt; this.fx.sound.loop('ce_loop', 0, this.headP); if (this.ce) this.out.aura.set(...this.avatar.look.energy); return; }
     const { parts, arcs } = this.fx, B = this.avatar.bones; this.ceT += dt; this.ceK = lerp(this.ceK, this.ce ? 1 : 0, damp(5, dt)); this.fx.sound.loop('ce_loop', this.ce ? .32 : 0, this.headP); if (!this.ce) return;
     const BLUE = this.tone; this.out.aura.set(...this.avatar.look.energy).multiplyScalar(.75); this.out.flutter = .35; this.out.lift = .28;
     const zone = this.zone > 0; this.zone = Math.max(0, (this.zone || 0) - dt);
@@ -131,11 +132,11 @@ export class Powers {
     this.fwd.set(0, 0, -1).applyQuaternion(head.q); if (Math.abs(this.fwd.y) < .95) this.flat.set(this.fwd.x, 0, this.fwd.z).normalize();
     this.snd = { gather: 0, gp: null, gr: 1, pull: 0, pp: null, max: 0, mp: null, mr: 1 };
     this.track(hands, rig); this.lost = hands.map((h) => h.gone); this.enchant = hands.map((h) => this.ce && h.grip > .5 && h.trigger > .5); this.hq = hands.map((h) => h.q); this.headP.copy(head.p);
-    this.target(); const xa = hands[0].face > .5 && hands[1].face > .5; if (xa && !this.pressed) this.setCE(!this.ce); this.pressed = xa; this.aura(dt); const G = this.who === 'gojo'; if (G) this.domain?.input(dt, hands); this.purple.update(dt, G ? hands : IDLE, head); this.domain?.update(dt);
+    this.target(); const xa = hands[0].face > .5 && hands[1].face > .5; if (xa && !this.pressed) this.setCE(!this.ce); this.pressed = xa; this.aura(dt); const G = this.who === 'gojo', Y = this.who === 'luffy'; if (G) this.domain?.input(dt, hands); this.purple.update(dt, G ? hands : IDLE, head); this.domain?.update(dt);
     { const w = this.blues.some((b) => b.on && (b.state === 'max' || b.state === 'sweep')); for (const D of this.foes) D.wait = w; }
-    let pr = 0; if (G) { pr = this.gather(dt, hands, origin); this.poses(dt, hands, pr); this.purple.pose(hands); this.domain?.pose(hands); } else { this.seed.set(this.kin[0].palm, 0, 0, dt); this.pushed = 0; this.mid = this.headP; this.shrine.input(dt, hands); this.sukuna.pose(dt, hands, head); this.shrine.pose(hands); this.heart.pose(dt, hands); }
-    this.shrine.update(dt); this.heart.update(dt, hands, !G);
-    this.melee(dt, hands, origin); this.sukuna.update(dt, hands, head, !G);
+    let pr = 0; if (G) { pr = this.gather(dt, hands, origin); this.poses(dt, hands, pr); this.purple.pose(hands); this.domain?.pose(hands); } else if (Y) { this.seed.set(this.kin[0].palm, 0, 0, dt); this.pushed = 0; this.mid = this.headP; this.luffy.headQ = head.q; this.luffy.input(dt, hands, head, rig); } else { this.seed.set(this.kin[0].palm, 0, 0, dt); this.pushed = 0; this.mid = this.headP; this.shrine.input(dt, hands); this.sukuna.pose(dt, hands, head); this.shrine.pose(hands); this.heart.pose(dt, hands); }
+    this.shrine.update(dt); this.heart.update(dt, hands, !G && !Y);
+    if (!Y) this.melee(dt, hands, origin); this.sukuna.update(dt, hands, head, !G && !Y); this.luffy.update(dt, hands, Y);
     for (const b of this.blues) this.blue(dt, b, hands, origin, pr);
     if (G) hands.forEach((h, i) => this.red(dt, h, i, pr, origin));
     this.windUpdate(dt);

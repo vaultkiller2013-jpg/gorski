@@ -213,7 +213,7 @@ export class Gore {
 
   // Called before the techniques: a hand that is not there cannot hold, punch or cast.
   input(hands, ce) {
-    const both = hands[0].face2 > .5 && hands[1].face2 > .5, hurt = this.arms.filter((A) => A.cut && A.heal < 0); this.ce = ce;
+    const self = this.avatar.look.rubber, both = !self && hands[0].face2 > .5 && hands[1].face2 > .5, hurt = this.arms.filter((A) => A.cut && A.heal < 0); this.ce = ce; if (self) for (const A of hurt) if (A.bleed > 2.5) this.regrow(A); // B and Y are Luffy's Haki, so his arms come back by themselves
     if (both && !this.pressed && ce && this.time - (this.tapped ?? -9) < .75 && this.rapid()) this.tapped = -9; else if (both && !this.pressed) this.tapped = this.time;
     if (both && !this.pressed && hurt.length) { if (!ce) this.hint('Cursed Energy first: X + A'); else for (const A of hurt) this.regrow(A); } this.pressed = both;
     hands.forEach((h, i) => { h.gone = !!this.arms[i].cut; if (h.gone) h.grip = h.trigger = 0; });
@@ -239,14 +239,14 @@ export class Gore {
       if (me) for (let k = 0; k < 24; k++) { const t = k / 23 * .7, p = _v; if (t < .258) p.lerpVectors(P[0], P[1], t / .258); else if (t < .518) p.lerpVectors(P[1], P[2], (t - .258) / .26); else p.lerpVectors(P[2], P[3], (t - .518) / .182);
         const x = p.x - this.at.x, y = p.y - this.at.y, z = p.z - this.at.z, o = A.prev && A.prev[k]; now.push(z); if (Math.hypot(x, y) > this.R + .022 * s || (Math.abs(z) > .02 && !(o !== null && o !== undefined && Math.abs(o - z) < .5 && o * z < 0))) continue; touch = true; if (t < limit - .02 && (!best || Math.abs(z) + .06 * Math.hypot(x, y) < best.z)) best = { t, z: Math.abs(z) + .06 * Math.hypot(x, y) }; /* where the blade bites deepest */ }
       A.prev = now; if (!touch) A.clear = true;
-      if (best && A.clear && this.sawG.visible) { const J = JOINTS.reduce((a, b) => Math.abs(b.at - best.t) < Math.abs(a.at - best.t) ? b : a); if (!A.cut || A.heal >= 0 || J.cut < A.cut.cut - .05) { this.chop(A.i, J); this.hint(this.ce ? 'Press B + Y to heal' : 'Heal: X + A, then B + Y'); } }
+      if (best && A.clear && this.sawG.visible) { const J = JOINTS.reduce((a, b) => Math.abs(b.at - best.t) < Math.abs(a.at - best.t) ? b : a); if (!A.cut || A.heal >= 0 || J.cut < A.cut.cut - .05) { this.chop(A.i, J); this.hint(this.avatar.look.rubber ? 'It will grow back' : this.ce ? 'Press B + Y to heal' : 'Heal: X + A, then B + Y'); } }
       if (!A.cut) continue;
       const J = A.cut, h = A.heal; this.boneM(A, J, _m); const end = this.mid(A, J.cut).applyMatrix4(_m), out = A.u.clone().transformDirection(_m); A.bleed += dt; if (A.stump) for (const m of [A.stump, ...A.stump.children]) { m.matrix.copy(m === A.stump ? ONE : _m); m.matrixWorldNeedsUpdate = true; }
       if (h < 0) { // bleeding: hard pulses at first, then a steady drip
         const beat = Math.max(0, Math.sin(A.bleed * 9)) ** 3 * Math.exp(-A.bleed * .45); if (Math.random() < beat * dt * 110) this.spray(end, out, 3, 1, 3.4 * beat + .8, .22, .008); if (Bd.doll && Bd.auto() && A.bleed > 1.3) this.regrow(A); if ((A.dr = (A.dr || 0) - dt) < 0) { A.dr = .11 + Math.min(.25, A.bleed * .02); this.drop(end.clone().addScaledVector(out, .02), out.clone().multiplyScalar(.3), rand(.006, .011)); }
         A.uni.set(J.cut, J.cut, 0, 2); A.inner.forEach((m) => { m.visible = false; }); continue;
       }
-      if (me && !this.ce) { this.hint('Cursed Energy: X + A'); A.own.uGlow.value = .15; continue; } // the energy is what heals: without it, it waits
+      if (me && !this.ce && !this.avatar.look.rubber) { this.hint('Cursed Energy: X + A'); A.own.uGlow.value = .15; continue; } // the energy is what heals: without it, it waits
       A.heal += dt * (A.fast || Bd.rate); if (A.fast && Math.random() < dt * 60) { const q = P[1].clone().lerp(P[2], Math.random()); parts.smoke(q, .04, 1, C(.9, .93, .96), .5, .12); parts.add({ p: q.addScaledVector(randDir(), .05), v: randDir().multiplyScalar(.8), c: WHITE, s: .008, life: .35, st: .04 }); } const F = HEAL.map(([, a, b]) => J.cut - .012 + (TIP - J.cut + .03) * smooth(a, b, A.heal)), f = A.own.uFront.value; f.set(F[0], F[1], F[2], F[3]); A.own.uBase.value = J.cut; A.own.uGlow.value = 1; A.inner.forEach((m) => { m.visible = true; }); A.uni.set(F[3], F[4], 1, 1);
       const st = HEAL.reduce((a, [, t0], k) => A.heal >= t0 ? k : a, -1); if (st !== A.stage) { A.stage = st; this.say(HEAL[st][0]); sound.play(st === 0 ? 'heal_bone' : st < 4 ? 'heal_flesh' : 'heal_cloth', { p: end, vol: 1.1, rate: st === 1 ? 1.35 : st === 3 ? .85 : 1, gap: .1 }); if (me) this.haptic(A.i, .6, 160); }
       if (A.stump && F[3] > J.cut + .02) this.drop1(A);
