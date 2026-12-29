@@ -56,15 +56,15 @@ export class Dummy {
   }
 
   // Continuous pull (+) or push (-), metres per second squared.
-  attract(pos, strength, reach) {
+  attract(pos, strength, reach, core = .5) {
     const d = new V3(); let most = 0;
     this.p.forEach((p, i) => {
       d.copy(pos).sub(p); const l = d.length(); if (l > reach) return;
       const a = strength * (1 - l / reach) ** .6; most = Math.max(most, Math.abs(a));
       d.divideScalar(Math.max(l, .05));
-      if (strength > 0 && l < .5) { // caught: swirl around the core
+      if (strength > 0 && l < core) { // caught: swirl around the core
         const v = _v.copy(p).sub(this.o[i]).multiplyScalar(120);
-        this.f[i].addScaledVector(d, a * l * 2).addScaledVector(v, -5).add(_w.set(-d.z, .15, d.x).multiplyScalar(a * .5));
+        this.f[i].addScaledVector(d, a * l / core).addScaledVector(v, -5).add(_w.set(-d.z, .15, d.x).multiplyScalar(a * .5));
       } else this.f[i].addScaledVector(d, a);
       if (strength > 0) this.f[i].y += 6 * (1 - l / reach);
     });
@@ -80,21 +80,41 @@ export class Dummy {
     return J;
   }
   flash(color, v = 1) { this.hitC.value.set(color.r ** 2, color.g ** 2, color.b ** 2); this.hit.value = Math.max(this.hit.value, v); }
-  knock() { this.state = 'down'; this.stiff = 0; this.rest = 0; }
+  knock() { this.state = 'down'; this.stiff = 0; this.rest = 0; this.pin = null; }
+
+  // Distance from a hand to the body, and the joint it would take hold of.
+  near(pos) {
+    let d = 9, k = 0;
+    for (const [a, b] of this.s) { const A = this.p[a]; _w.copy(this.p[b]).sub(A); const t = clamp(_v.copy(pos).sub(A).dot(_w) / (_w.lengthSq() || 1)), l = _v.copy(A).addScaledVector(_w, t).distanceTo(pos) - Math.max(this.r[a], this.r[b]) * .6; if (l < d) { d = l; k = t < .5 ? a : b; } }
+    return { d: Math.max(0, d), k };
+  }
+  grab(k, pos) { this.state = 'held'; this.stiff = .3; this.pin = { k, p: pos.clone() }; }
+  release() { if (this.pin) this.knock(); }
+  shove(pos, dir, v) { this.p.forEach((p, i) => { this.o[i].addScaledVector(dir, -v * clamp(1.2 - p.distanceTo(pos)) / 120); }); }
+  launch(dir, v) { this.knock(); this.p.forEach((p, i) => { this.o[i].copy(p).addScaledVector(dir, -v * rand(.88, 1.12) / 120); }); }
+  // Swept along with something heavy that is moving at vel.
+  carry(pos, vel, reach, dt) {
+    if (this.center.distanceTo(pos) > reach) return; this.knock(); const k = 1 - Math.exp(-14 * dt);
+    this.p.forEach((p, i) => { _v.copy(p).sub(this.o[i]).multiplyScalar(120).lerp(_w.copy(pos).sub(p).multiplyScalar(5).add(vel), k); this.o[i].copy(p).addScaledVector(_v, -1 / 120); });
+  }
 
   step(h) {
     const { p, o, f } = this, ragdoll = this.state === 'down';
     let move = 0;
     for (let i = 0; i < p.length; i++) {
-      const v = _v.copy(p[i]).sub(o[i]).multiplyScalar(.9985); if (v.length() > .22) v.setLength(.22);
+      const v = _v.copy(p[i]).sub(o[i]).multiplyScalar(.9985); if (v.length() > .5) v.setLength(.5);
       o[i].copy(p[i]); p[i].add(v).addScaledVector(f[i], h * h); if (this.stiff < .5) p[i].y -= 9.8 * h * h;
+      for (const ax of ['x', 'z']) { const L = HALF - .25; if (Math.abs(p[i][ax]) > L) { // unseen wall keeps it on the field
+        const v = (p[i][ax] - o[i][ax]) * 120; p[i][ax] = Math.sign(p[i][ax]) * L; o[i][ax] = p[i][ax] + v * .3 / 120; if (Math.abs(v) > 7 && this.onWall) this.onWall(p[i], ax, Math.abs(v)); } }
       move += v.length();
     }
     if (this.stiff > 0) {
       const c = Math.cos(this.face), s = Math.sin(this.face), k = this.state === 'stand' ? .09 : this.stiff * .06;
       names.forEach((n, i) => { const [x, y, z] = P[n]; _w.set(x * c + z * s, y, -x * s + z * c).add(this.base).sub(p[i]); p[i].addScaledVector(_w, k); o[i].addScaledVector(_w, k * .82); });
     }
+    const pin = this.pin; if (pin) o[pin.k].copy(p[pin.k]);
     for (let it = 0; it < 7; it++) {
+      if (pin) p[pin.k].lerp(pin.p, it ? .5 : clamp(18 * h * 2));
       for (const [a, b, L] of this.s) { _w.copy(p[b]).sub(p[a]); const l = _w.length() || .001, e = (l - L) / l * .5; p[a].addScaledVector(_w, e); p[b].addScaledVector(_w, -e); }
       for (const [a, b, L] of LIMITS) { const A = p[at[a]], B = p[at[b]]; _w.copy(B).sub(A); const l = _w.length() || .001; if (l < L) { const e = (l - L) / l * .5; A.addScaledVector(_w, e); B.addScaledVector(_w, -e); } }
       for (let i = 0; i < p.length; i++) {
@@ -111,11 +131,16 @@ export class Dummy {
     this.acc = Math.min(this.acc + dt, .05); let sp = 0;
     while (this.acc >= 1 / 120) { sp = this.step(1 / 120); this.acc -= 1 / 120; this._sp = sp; }
     this.f.forEach((f) => f.set(0, 0, 0));
+    if (this.pin) { // hangs upright from the hand that holds it
+      const [x, y, z] = P[names[this.pin.k]], t = Math.atan2(playerPos.x - this.p[at.pel].x, playerPos.z - this.p[at.pel].z); this.face += Math.atan2(Math.sin(t - this.face), Math.cos(t - this.face)) * Math.min(1, dt * 6);
+      const c = Math.cos(this.face), s = Math.sin(this.face); this.base.set(this.pin.p.x - x * c - z * s, Math.max(0, this.pin.p.y - y), this.pin.p.z + x * s - z * c);
+    }
     this.center.set(0, 0, 0); this.p.forEach((q) => this.center.add(q)); this.center.divideScalar(this.p.length);
     this.hit.value *= Math.exp(-4.5 * dt);
     if (this.state === 'down') {
       this.rest = (this._sp || 0) < .5 ? this.rest + dt : 0;
-      if (this.rest > 1.3) { const q = this.p[at.pel]; this.state = 'rise'; this.stiff = .01;
+      if (this.rest > 1.1 && Math.hypot(this.center.x - playerPos.x, this.center.z - playerPos.z) > 9 && this.onReturn) this.onReturn();
+      else if (this.rest > 1.3) { const q = this.p[at.pel]; this.state = 'rise'; this.stiff = .01;
         this.base.set(clamp(q.x, -HALF + 1, HALF - 1), 0, clamp(q.z, -HALF + 1, HALF - 1)); this.face = Math.atan2(playerPos.x - this.base.x, playerPos.z - this.base.z); }
     } else if (this.state === 'rise') { this.stiff = Math.min(1, this.stiff + dt * .75); if (this.stiff >= 1) this.state = 'stand'; }
     if (this.center.y < -9 || !isFinite(this.center.y)) this.reset();
@@ -128,6 +153,8 @@ export class Dummy {
     Y.copy(this.p[at.head]).sub(this.p[at.neck]).normalize(); Z.crossVectors(side, Y).normalize(); X.crossVectors(Y, Z);
     this.head.quaternion.setFromRotationMatrix(M.makeBasis(X, Y, Z)); this.head.position.copy(this.p[at.head]);
   }
-  reset() { this.base.copy(this.home); this.face = 0; names.forEach((n, i) => { this.p[i].set(...P[n]).add(this.home); this.o[i].copy(this.p[i]); }); this.state = 'stand'; this.stiff = 1; }
+  // Puts it back on its feet at a spot, facing the player.
+  place(x, z, face) { this.reset(); this.base.set(x, 0, z); this.face = face; const c = Math.cos(face), s = Math.sin(face); names.forEach((n, i) => { const [a, y, b] = P[n]; this.p[i].set(a * c + b * s + x, y, -a * s + b * c + z); this.o[i].copy(this.p[i]); }); }
+  reset() { this.base.copy(this.home); this.face = 0; names.forEach((n, i) => { this.p[i].set(...P[n]).add(this.home); this.o[i].copy(this.p[i]); }); this.state = 'stand'; this.stiff = 1; this.pin = null; }
 }
 const _v = new V3(), _w = new V3();

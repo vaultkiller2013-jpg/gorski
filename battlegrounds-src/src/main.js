@@ -20,6 +20,13 @@ const fx = { parts: new Particles(scene), arcs: new Arcs(scene), shocks: new Sho
 const dummy = new Dummy(scene, new V3(0, 0, -.8));
 dummy.onLand = (p, v) => { if (v > 4) { fx.parts.smoke(p, .1, 2, new THREE.Color(.6, .53, .4), 1.2, .3); fx.parts.chips(p, .3, 4, 2, 1.2); fx.sound.play('dummy_land', { p, vol: clamp(v / 12, .2, .9), rate: .85 + Math.random() * .35, gap: .09 }); } };
 
+let wallT = 0;
+dummy.onWall = (p, ax, v) => { if (world.uTime.value - wallT < .25) return; wallT = world.uTime.value; const n = new V3(ax === 'x' ? 1 : 0, 0, ax === 'z' ? 1 : 0), c = new THREE.Color(.6, .85, 1); // the barrier ripples
+  fx.shocks.add('ring', p, c, .2, 1 + v * .13, .6, n); fx.shocks.add('ring', p, c, .1, .6 + v * .07, .4, n); fx.sound.play('dummy_hit', { p, vol: clamp(v / 18, .4, 1.3), rate: .75 }); };
+dummy.onReturn = () => { // too far to practise on: back in front of the player
+  const poof = (q) => { fx.parts.smoke(q, .3, 10, new THREE.Color(.85, .87, .9), 2.2, .55); fx.shocks.add('disc', q, new THREE.Color(.7, .85, 1), .2, 1.8, .4); }; poof(dummy.center);
+  const f = powers.flat, h = pose.head.p, L = HALF - 2, x = clamp(h.x + f.x * 4.8, -L, L), z = clamp(h.z + f.z * 4.8, -L, L); dummy.place(x, z, Math.atan2(h.x - x, h.z - z)); poof(new V3(x, .9, z)); fx.sound.play('dummy_grab', { p: new V3(x, 1, z), rate: .7 }); };
+
 // ---- controllers -----------------------------------------------------------------------------
 const src = [null, null], grips = [null, null];
 for (let i = 0; i < 2; i++) {
@@ -63,24 +70,39 @@ const _v = new V3(), _w = new V3(), _x = new V3(), _s = new V3(), _q = new Q4(),
 const sim = { act: null, t: 0, keep: 'open', yaw: 0, orbit: { a: .62, e: .16, d: 4.1 }, keys: {}, look: new V3(0, 1.3, 2.6) };
 const aimQ = (f, t) => { // grip orientation from finger and thumb directions: fingers = -Y, thumb = -Z
   const y = f.clone().normalize().negate(), z = t.clone().addScaledVector(y, -t.dot(y)).normalize().negate(), x = new V3().crossVectors(y, z); return new Q4().setFromRotationMatrix(new THREE.Matrix4().makeBasis(x, y, z)); };
-const SIDE = { rest: (s) => [[s * .30, .86, -.10], [s * .05, -1, -.12], [s * -.1, 0, -1]], show: (s) => [[s * .24, 1.38, -.42], [0, .92, -.4], [s * -1, .1, 0]], aim: (s) => [[s * .16, 1.42, -.52], [s * -.05, .22, -1], [0, 1, .2]], cupL: (s) => [[s * .17, 1.25, -.40], [s * -.25, .1, -1], [0, 1, 0]], wind: (s) => [[s * .34, 1.52, .02], [s * .1, .9, -.2], [s * -1, .2, 0]], thrown: (s) => [[s * .12, 1.42, -.68], [0, .05, -1], [s * -.6, .8, 0]] };
+const SIDE = { palmOut: (s) => [[s * .15, 1.40, -.64], [0, 1, -.15], [s * -1, 0, 0]], pushIn: (s) => [[s * .14, 1.28, -.26], [0, 1, -.2], [s * -1, 0, 0]], palmBack: (s) => [[s * .24, 1.30, -.10], [0, 1, -.15], [s * -1, 0, 0]], gripAt: (s) => [[s * .16, 1.44, -.46], [0, .3, -1], [s * -.6, .8, 0]], guard: (s) => [[s * .17, 1.36, -.20], [0, .1, -1], [s * -.3, 1, 0]], jab: (s) => [[s * .05, 1.42, -.70], [0, 0, -1], [s * -.9, .4, 0]], swipeA: (s) => [[s * -.24, 1.45, -.46], [0, .5, -1], [s * -1, .1, 0]], swipeB: (s) => [[s * .62, 1.5, -.36], [s * .5, .4, -1], [s * -1, .1, 0]], rest: (s) => [[s * .30, .86, -.10], [s * .05, -1, -.12], [s * -.1, 0, -1]], show: (s) => [[s * .24, 1.38, -.42], [0, .92, -.4], [s * -1, .1, 0]], aim: (s) => [[s * .16, 1.42, -.52], [s * -.05, .22, -1], [0, 1, .2]], cupL: (s) => [[s * .17, 1.25, -.40], [s * -.25, .1, -1], [0, 1, 0]], wind: (s) => [[s * .34, 1.52, .02], [s * .1, .9, -.2], [s * -1, .2, 0]], thrown: (s) => [[s * .12, 1.42, -.68], [0, .05, -1], [s * -.6, .8, 0]] };
 function simulate(dt) {
   const t = sim.t += dt, k = sim.keys; const mv = new V3((k.d ? 1 : 0) - (k.a ? 1 : 0), 0, (k.s ? 1 : 0) - (k.w ? 1 : 0));
   if (mv.lengthSq()) { mv.normalize().applyAxisAngle(_up, sim.orbit.a); rig.position.addScaledVector(mv, 2.6 * dt); const L = HALF - .5; rig.position.x = clamp(rig.position.x, -L, L); rig.position.z = clamp(rig.position.z, -L, L); }
-  const td = dummy.center, face = Math.atan2(-(td.x - rig.position.x), -(td.z - rig.position.z)); sim.yaw += Math.atan2(Math.sin(face - sim.yaw), Math.cos(face - sim.yaw)) * damp(5, dt);
+  const td = dummy.state === 'down' && sim.act !== 'blue' ? _w.set(rig.position.x - Math.sin(sim.yaw), 0, rig.position.z - Math.cos(sim.yaw)) : dummy.center, face = Math.atan2(-(td.x - rig.position.x), -(td.z - rig.position.z)); sim.yaw += Math.atan2(Math.sin(face - sim.yaw), Math.cos(face - sim.yaw)) * damp(5, dt);
   rig.rotation.y = sim.yaw; rig.updateMatrixWorld(true);
   pose.head.p.set(Math.sin(t * .8) * .008, 1.735 + Math.sin(t * 1.6) * .005, 0).applyMatrix4(rig.matrixWorld);
   pose.head.q.setFromEuler(new THREE.Euler(-.03 + Math.sin(t * .6) * .02, sim.yaw, 0, 'YXZ'));
-  const goal = ['rest', 'rest'], btn = [[0, 0], [0, 0]]; let speed = 9, circ = 0;
+  const goal = ['rest', 'rest'], btn = [[0, 0], [0, 0]], reach = [null, null]; let speed = 9, circ = 0; const u = t - sim.mark, orb = powers.blues.find((b) => b.on), n = (name) => powers.log.some((x) => x.e === name && x.t >= sim.from);
+  const next = (p) => { if (sim.phase !== p) { sim.phase = p; sim.mark = t; } };
   if (sim.act === 'blue') {
-    if (t < 2.6 && !powers.blues.some((b) => b.on)) { goal[0] = goal[1] = 'cupL'; circ = smooth(.3, .6, t); sim.mark = t; }
-    else { const u = t - sim.mark; goal[0] = u < .5 ? 'cupL' : 'rest'; goal[1] = u < .75 ? 'cupL' : u < 1.25 ? 'wind' : u < 1.75 ? 'thrown' : 'rest'; btn[1] = u > .45 && u < 1.36 ? [1, 0] : [0, 0]; speed = u > .3 && u < .6 ? 20 : u > 1.25 && u < 1.7 ? 17 : 9; if (u > .3 && u < .75) sim.reach = powers.blues.find((b) => b.on && b.state !== 'fly'); else sim.reach = null; if (u > 2.4) sim.act = null; }
-  } else if (sim.act === 'red') { goal[1] = 'aim'; btn[1] = [0, 1]; if (t > TUNE.redWait + TUNE.redCharge + .8) sim.act = null; }
-  else if (sim.keep !== 'open') { goal[0] = goal[1] = 'show'; btn[0] = btn[1] = { point: [1, 0], two: [0, 1], fist: [1, 1] }[sim.keep]; }
+    if (!n('blue-made')) { goal[0] = goal[1] = 'cupL'; circ = smooth(.3, .6, t); sim.mark = t; if (t > 5) sim.act = null; }
+    else { goal[0] = u < .5 ? 'cupL' : 'rest'; goal[1] = u < .75 ? 'cupL' : u < 1.25 ? 'wind' : u < 1.75 ? 'thrown' : 'rest'; btn[1] = u > .45 && u < 1.36 ? [1, 0] : [0, 0]; speed = u > .3 && u < .6 ? 20 : u > 1.25 && u < 1.7 ? 17 : 9; if (u > .3 && u < .75 && orb && orb.state !== 'fly') reach[1] = orb.p; if (u > 2.4) sim.act = null; }
+  } else if (sim.act === 'maxblue') {
+    if (!n('max-blue-ready')) { goal[0] = goal[1] = 'cupL'; circ = smooth(.3, .6, t); sim.mark = t; if (t > 9) sim.act = null; }
+    else if (!n('max-blue-pushed')) { goal[0] = goal[1] = u < .3 ? 'pushIn' : 'palmOut'; speed = u < .3 ? 14 : 13; if (u > 2) sim.act = null; }
+    else if (!n('max-blue-armed')) { goal[0] = goal[1] = 'cupL'; circ = 1; next('feed'); sim.mark = t; if (t > 22) sim.act = null; }
+    else { const w = u; goal[1] = w < .9 ? 'swipeA' : w < 1.6 ? 'swipeB' : 'rest'; speed = w < .9 ? 3.5 : 10; if (w > 3) sim.act = null; }
+  } else if (sim.act === 'red' || sim.act === 'maxred') {
+    if (!n('red-burst')) { goal[1] = 'aim'; btn[1] = [0, 1]; sim.mark = t; if (t > 6) sim.act = null; }
+    else if (sim.act === 'red') { goal[1] = 'aim'; btn[1] = [0, 1]; if (u > .8) sim.act = null; }
+    else { goal[1] = 'palmOut'; btn[1] = u < .25 ? [0, 1] : [0, 0]; if (n('max-red-burst') ? (sim.end ??= t, t - sim.end > .9) : u > 5) sim.act = null; }
+  } else if (sim.act === 'punch') {
+    const w = t % .8, side = Math.floor(t / .8) % 2 ? 0 : 1; goal[0] = goal[1] = 'guard'; if (w > .35 && w < .62) { goal[side] = 'jab'; speed = 19; } btn[0] = btn[1] = [1, 1]; if (t > 2.4) sim.act = null;
+  } else if (sim.act === 'palm') { // step in, grab, three palms
+    const D = dummy.center, away = Math.hypot(D.x - rig.position.x, D.z - rig.position.z); if (sim.phase !== 'hit' && away > .62) { rig.position.x += (D.x - rig.position.x) / away * 2.6 * dt; rig.position.z += (D.z - rig.position.z) / away * 2.6 * dt; sim.mark = t; if (dummy.state !== 'stand' || t > 9) sim.act = null; }
+    else if (!n('palm-launch')) { sim.phase = 'hit'; goal[0] = 'palmOut'; reach[0] = dummy.p[4 - 1]; if (dummy.pin) reach[0] = null; if (dummy.pin) goal[0] = 'gripAt'; btn[0] = u > .45 ? [1, 0] : [0, 0]; goal[1] = 'palmBack'; if (u > .8) { const w = (u - .8) % .75; if (w > .4) { reach[1] = dummy.p[15]; goal[1] = 'palmOut'; speed = 16; } } if (u > 6) sim.act = null; }
+    else { goal[1] = 'palmOut'; sim.end ??= t; if (t - sim.end > .8) sim.act = null; }
+  } else if (sim.keep !== 'open') { goal[0] = goal[1] = 'show'; btn[0] = btn[1] = { point: [1, 0], two: [0, 1], fist: [1, 1] }[sim.keep]; }
   pose.hands.forEach((h, i) => {
     const s = i ? 1 : -1, [p, f, th] = SIDE[goal[i]](s); _v.set(...p);
     if (circ) { const a = t * 9.5 + (i ? 0 : Math.PI); _v.set(Math.cos(a) * .13 * circ + s * .13 * (1 - circ), 1.25 + Math.sin(a) * .13 * circ, -.42 + s * .02); }
-    if (i === 1 && sim.act === 'blue' && sim.reach && goal[1] === 'cupL') { rig.worldToLocal(_v.copy(sim.reach.p)); _v.x += .05; _v.z += .03; }
+    if (reach[i]) { rig.worldToLocal(_v.copy(reach[i])); if (sim.act === 'blue') { _v.x += .05; _v.z += .03; } else _v.z += .03; }
     h.local.lerp(_v, circ ? damp(30, dt) : damp(speed, dt)); h.p.copy(h.local).applyMatrix4(rig.matrixWorld);
     _q.copy(rig.quaternion).multiply(aimQ(new V3(...f), new V3(...th))); h.q.slerp(_q, damp(speed * 1.2, dt)); [h.grip, h.trigger] = btn[i];
   });
@@ -94,10 +116,10 @@ function frame(now) {
   const dt = clamp((now - last) / 1000, .001, .05); last = now; world.uTime.value += dt; beginEnergy();
   const xr = renderer.xr.isPresenting; if (xr) readXR(dt); else simulate(dt);
   camera.getWorldPosition(camP); if (xr) camP.copy(pose.head.p);
-  if (xr) fx.sound.listen(pose.head.p, pose.head.q); else fx.sound.listen(camera.getWorldPosition(_x), camera.getWorldQuaternion(_q)); powers.update(dt, pose.hands, pose.head.p); avatar.update(dt, pose, powers.out, camP);
+  if (xr) fx.sound.listen(pose.head.p, pose.head.q); else fx.sound.listen(camera.getWorldPosition(_x), camera.getWorldQuaternion(_q)); powers.update(dt, pose.hands, pose.head, rig); avatar.update(dt, pose, powers.out, camP);
   dummy.update(dt, pose.head.p); fx.parts.update(dt); fx.arcs.update(dt, camP); fx.shocks.update(dt);
   land.blobs[0].set(avatar.hips.x, avatar.hips.z, .55, .5); const c = dummy.center; land.blobs[1].set(c.x, c.z, .5 + c.y * .22, clamp(.62 - c.y * .16, 0, .6));
-  renderer.render(scene, camera);
+  if (!window.game?.blind) renderer.render(scene, camera);
 }
 
 function present(on) {
@@ -119,7 +141,7 @@ async function setupXR() {
   const b = $('vr'), ok = navigator.xr && await navigator.xr.isSessionSupported('immersive-vr').catch(() => false);
   if (ok) { b.disabled = false; b.onclick = enterVR; } else { b.textContent = 'No headset here'; $('note').textContent = 'Open this page in your headset’s browser to play in VR. You can try the powers here first.'; }
 }
-function act(n) { fx.sound.start(); if (n === 'blue' || n === 'red') { if (sim.act) return; sim.keep = 'open'; sim.act = n; sim.t = 0; } else sim.keep = sim.keep === n ? 'open' : n; document.querySelectorAll('[data-act]').forEach((b) => b.setAttribute('aria-pressed', String(sim.keep === b.dataset.act))); }
+function act(n) { fx.sound.start(); if (!['point', 'two', 'fist'].includes(n)) { if (sim.act) return; sim.keep = 'open'; sim.act = n; sim.t = 0; sim.mark = 0; sim.phase = null; sim.end = undefined; sim.from = powers.clock + .001; } else sim.keep = sim.keep === n ? 'open' : n; document.querySelectorAll('[data-act]').forEach((b) => b.blur()); }
 document.querySelectorAll('[data-act]').forEach((b) => b.addEventListener('click', () => act(b.dataset.act)));
 addEventListener('keydown', (e) => { const k = e.key.toLowerCase(); sim.keys[k] = true; if (!e.repeat && { q: 1, e: 1 }[k]) act(k === 'q' ? 'blue' : 'red'); }); addEventListener('keyup', (e) => { sim.keys[e.key.toLowerCase()] = false; });
 const el = renderer.domElement, ptr = new Map(); let pinch = 0;

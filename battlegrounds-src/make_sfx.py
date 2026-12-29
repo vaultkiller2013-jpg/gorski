@@ -105,3 +105,52 @@ save('clash', room(drive(x * .5 + shaped(d, lambda s, f: band(f, 3000, 1.2) * np
 # dummy: smacked by a force, and hitting the ground
 d = .4; t = T(d); save('dummy_hit', drive(sweep(ecurve(t, (0, 260), (.05, 85), (d, 50))) * np.exp(-t * 14), 3) + shaped(d, lambda s, f: band(f, 1100, 1.3) * np.exp(-s * 32)) * 2.5 + crackle(d, lambda q: 260 * np.exp(-q * 14), 900, 5000, .006) * .5)
 d = .45; t = T(d); save('dummy_land', drive(sweep(ecurve(t, (0, 130), (.05, 62), (d, 42))) * np.exp(-t * 13), 2.5) + shaped(d, lambda s, f: (band(f, 480, 1.2) + .4 * band(f, 4200, .8)) * np.exp(-s * 17)) * 1.8)
+
+# ---------------- fists and palms ----------------
+# punch: snap of air, then the gust it throws
+d = .85; t = T(d); e = curve(t, (0, .2), (.035, 1), (.22, .6), (d, 0)) ** 1.5
+x = shaped(d, lambda s, f: band(f, 950 * 2 ** (1.3 * np.exp(-s * 6)), .8) + .5 * band(f, 3600 * 2 ** (-1.6 * s), .5) + .7 * band(f, 260, .7)) * e * 2.4
+x += drive(sweep(ecurve(t, (0, 420), (.06, 120), (d, 70))) * np.exp(-t * 16), 3) * .7 + fit(shaped(.03, lambda s, f: (f > 900) * 1., 256) * .7, len(t))
+save('punch_wind', room(x, .9, .28))
+d = .35; t = T(d); save('dummy_grab', shaped(d, lambda s, f: band(f, 1900 * 2 ** (-2 * s), 1) * (np.exp(-((s - .04) / .03) ** 2) + .6 * np.exp(-((s - .15) / .05) ** 2))) * 2 + sweep(ecurve(t, (0, 170), (d, 80))) * np.exp(-t * 20) * .7)
+# palm: flat slap plus a pressure thump
+def palm(d, k): t = T(d); return drive(sweep(ecurve(t, (0, 330), (.05, 105), (d, 62))) * np.exp(-t * 11), 3.5) + fit(shaped(.07, lambda s, f: band(f, 1700, 1.3) * np.exp(-s * 55), 256) * 5, len(t)) + shaped(d, lambda s, f: band(f, 500, 1) * np.exp(-s * 14)) * k
+save('palm_hit', room(palm(.5, 1.5), .8, .25))
+d = 1.5; t = T(d); x = fit(palm(.6, 2.5), len(t)) * 1.2 + shaped(d, lambda s, f: band(f, 2400 * 2 ** (-2.6 * s), .8) + .8 * band(f, 380 * np.exp(-s), 1)) * curve(t, (0, 1), (.12, .8), (.5, .35), (d, 0)) * 2.2 + drive(sweep(ecurve(t, (0, 260), (.1, 95), (d, 40))) * np.exp(-t * 3.4), 4) * .8
+save('palm_launch', room(x, 1.9, .4, 3000))
+
+# ---------------- Maximum Output: Blue ----------------
+d = 1.6; t = T(d); save('max_ready', room(sum(a * np.sin(2 * np.pi * f * t + 2 * np.sin(2 * np.pi * 3.5 * t)) * np.exp(-t * q) for f, a, q in [(392, .6, 2.5), (587, .5, 3), (881, .4, 3.5), (1568, .25, 5), (2637, .15, 7)]) * curve(t, (0, 0), (.02, 1), (d, 1)) + drive(sweep(ecurve(t, (0, 90), (.25, 210), (d, 105))) * np.exp(-t * 3.5), 2.5) * .7, 2, .5, 5000))
+# the big vortex: three gulping layers over a growl, with a choir-like whistle in the wind
+g = .5; d = g * 9 + .5; t = T(d); ph = (t % g) / g
+x = shaped(d, lambda s, f: 1.3 * band(f, 210 * 2 ** (1.2 * ((s % g) / g)), .7) + band(f, 620 * 2 ** (1.5 * (((s + .17) % g) / g)), .45) + .4 * band(f, 2700 * 2 ** (.8 * ((2 * s % g) / g)), .35)) * (.55 + .45 * ph ** 1.6) * 2
+x += drive(.6 * saw(55 + 0 * t) + .5 * saw(55.5 + 0 * t) + .5 * np.sin(2 * np.pi * 110 * t + 4 * np.sin(2 * np.pi * 2 * t)), 2) * .33 + sum(shaped(d, lambda s, f, c=c: band(f, c * 2 ** (.05 * np.sin(2 * np.pi * s)), .05)) for c in (740, 988, 1480)) * 1.4
+save('max_blue', loop(drive(lp(x, 8000) + crackle(d, lambda q: 16 + 0 * q, 700, 4500, .02) * .4, 1.4), .5), True, .88)
+d = 1.3; t = T(d); save('max_push', room(drive(sweep(ecurve(t, (0, 520), (.1, 130), (d, 55))) * np.exp(-t * 4), 4) + shaped(d, lambda s, f: band(f, 420 * 2 ** (2.6 * np.exp(-s * 5)), .9) * np.exp(-s * 4.2)) * 3, 1.8, .4, 3000))
+# swiped away: the air rips open from one side to the other
+d = 1.7; t = T(d); L = []
+for side in (0, 1):
+    e = curve(t, (0, 0), (.1 + .18 * side, 1), (.95, .8), (d, 0)) ** 1.3
+    L.append(room(drive(shaped(d, lambda s, f: band(f, 500 * 2 ** (2.4 * np.sin(np.pi * min(1, s / 1.2))), .7) * 1.4 + .6 * band(f, 150, .8) + .5 * band(f, 4200, .6) * np.exp(-s * 2)) * 2 + saw(ecurve(t, (0, 75), (.6, 260), (d, 60)) * (1 + .006 * side)) * .3, 1.8) * e, 1.8, .35, 3500)[:int(3 * SR)])
+save('max_sweep', np.stack(L), peak=.88)
+# gone: everything folds into nothing, silence, then the shock arrives
+a = .2; suck = shaped(a, lambda s, f: band(f, 220 * 2 ** (4.8 * s / a), .8) * (s / a)) * 2.6; d = 3; t = T(d); L = []
+for side in (0, 1):
+    y = drive(shaped(d, lambda s, f: band(f, 1000 * np.exp(-s * 2) + 110, 1.6) * np.exp(-s * 2.3)) * 3.4 * (1 + .5 * lp(rng.standard_normal(len(t)), 24) * 14), 1.7) + drive(sweep(ecurve(t, (0, 420), (.14, 120), (d, 40))) * np.exp(-t * 2.2), 4) * .7 + .25 * sum(np.sin(2 * np.pi * f * t) * np.exp(-t * 3) for f in (392, 587, 784))
+    L.append(room(np.concatenate([suck, y]), 3.2, .5, 2300, .02 + .013 * side)[:int(5 * SR)])
+save('max_end', np.stack(L) * np.exp(-np.maximum(0, T(5) - 2.8) * 1.6), peak=.9)
+
+# ---------------- Maximum Output: Red ----------------
+# 2.0 s in the palm: two whines pulling apart, a heartbeat that speeds up, then the held breath
+d = 2.0; t = T(d); k = t / d; up = ecurve(t, (0, 130), (1.2, 480), (d, 2100)); beat = np.cumsum(curve(t, (0, 3), (d, 20))) / SR % 1; pulse = .3 + .7 * (1 - beat) ** 2
+x = lp(drive(.4 * sweep(up) + .35 * saw(up * 1.012) + .35 * saw(up * .749) + .3 * saw(up * .25), 2.4), 7500) * (.2 + .6 * k) * pulse
+x += shaped(d, lambda s, f: band(f, 500 * 2 ** (3 * s / d), .8) * (.2 + (s / d) ** 1.3)) * 1.7 * pulse + drive(sweep(ecurve(t, (0, 95), (d, 190))), 3) * (.2 + .5 * k) * pulse + crackle(d, lambda q: 25 + 240 * (q / d) ** 2, 1000, 7000) * (.35 + .7 * k)
+save('maxred_charge', x * curve(t, (0, 0), (.05, 1), (d - .14, 1), (d - .11, .03), (d, .01)))
+# twice the burst: double crack, a second wave, and a tail that rolls away
+d = 4; t = T(d); L = []; two = lambda q, s: np.exp(-q * s) + .75 * (q > .16) * np.exp(-np.maximum(0, q - .16) * s)
+for side in (0, 1):
+    y = shaped(d, lambda s, f: band(f, 2000 * np.exp(-s * 2) + 110, 1.8) * (two(s, 3) + .2 * np.exp(-s * .8))) * 4.6 * (1 + .6 * lp(rng.standard_normal(len(t)), 30) * 14)
+    y += drive(saw(ecurve(t, (0, 1300), (.4, 110), (d, 45))) * two(t, 6), 3) * .4 + fit(shaped(.06, lambda s, f: (f > 250) * np.exp(-s * 60.), 256) * 4, len(t))
+    y = drive(y, 2.2) + drive(sweep(ecurve(t, (0, 800), (.12, 230), (.9, 90), (d, 50))) * two(t, 2), 4) * .6 + drive(sweep(ecurve(t, (0, 230), (.1, 70), (d, 24))) * np.exp(-t * 1.4), 4) * .5 + crackle(d, lambda q: 150 * np.exp(-((q - .6) / .6) ** 2) + 14, 250, 3200, .035) * .6
+    L.append(room(y, 3.8, .55, 2000, .022 + .013 * side)[:int(6 * SR)])
+save('maxred_burst', np.stack(L) * np.exp(-np.maximum(0, T(6) - 3.4) * 1.5), peak=.92)

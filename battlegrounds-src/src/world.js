@@ -87,25 +87,19 @@ export function buildWorld(scene) {
 }
 
 export function buildSign(scene) {
-  const c = document.createElement('canvas'); c.width = 1024; c.height = 768; const g = c.getContext('2d');
-  g.fillStyle = '#17202b'; g.fillRect(0, 0, 1024, 768);
-  g.strokeStyle = '#d8b46a'; g.lineWidth = 10; g.strokeRect(14, 14, 996, 740);
-  const t = (s, y, col = '#eef3f7', f = '38px sans-serif', x = 60) => { g.fillStyle = col; g.font = f; g.fillText(s, x, y); };
-  t('Hands', 92, '#d8b46a', 'bold 50px sans-serif');
-  t('Hold grip (back button)', 150); t('point', 150, '#fff', 'bold 38px sans-serif', 640);
-  t('Hold trigger', 204); t('two fingers up', 204, '#fff', 'bold 38px sans-serif', 640);
-  t('Hold both', 258); t('fist', 258, '#fff', 'bold 38px sans-serif', 640);
-  t('Lapis Blue: pulls', 348, '#58b4ff', 'bold 50px sans-serif');
-  t('Bring your hands together and circle them.', 404); t('Grab it with grip, throw, and let go.', 456);
-  t('Reversal Red: repels', 546, '#ff6a5c', 'bold 50px sans-serif');
-  t('Hold two fingers up until it bursts.', 602); t('It also blasts Blue away.', 654);
-  t('Left stick: move    Right stick: turn', 716, '#a9b7c4', '34px sans-serif');
-  const tx = new THREE.CanvasTexture(c); tx.colorSpace = THREE.SRGBColorSpace; tx.anisotropy = 4;
-  const s = new THREE.Group();
-  const m = new THREE.Mesh(new THREE.PlaneGeometry(1.6, 1.2), new THREE.MeshBasicMaterial({ map: tx }));
-  const wood = new THREE.MeshBasicMaterial({ color: 0x5a3d25 });
-  const back = new THREE.Mesh(new THREE.BoxGeometry(1.66, 1.26, .04), wood); back.position.z = -.025;
-  m.position.y = back.position.y = 1.4; s.add(m, back);
-  for (const x of [-.65, .65]) { const p = new THREE.Mesh(new THREE.BoxGeometry(.07, .9, .07), wood); p.position.set(x, .4, -.03); s.add(p); }
-  s.position.set(2.6, 0, 1.9); s.rotation.y = -.75; scene.add(s); return s;
+  const W = 1024, H = 1240, c = document.createElement('canvas'); c.width = W; c.height = H; const g = c.getContext('2d');
+  g.fillStyle = '#17202b'; g.fillRect(0, 0, W, H); g.strokeStyle = '#d8b46a'; g.lineWidth = 10; g.strokeRect(14, 14, W - 28, H - 28);
+  let y = 40; const head = (s, col) => { y += 60; g.fillStyle = col; g.font = 'bold 46px sans-serif'; g.fillText(s, 56, y); }, line = (s) => { y += 44; g.fillStyle = '#eef3f7'; g.font = '34px sans-serif'; g.fillText(s, 56, y); };
+  head('Hands', '#d8b46a'); line('Grip: point.  Trigger: two fingers.  Both: fist.  None: palm.'); line('Left stick: move.  Right stick: turn.'); y += 14;
+  head('Lapis Blue: pulls', '#58b4ff'); line('Circle both hands. Grab it with grip, throw, let go.'); y += 14;
+  head('Maximum Output Blue', '#58b4ff'); line('Keep circling until it rings. Push it out with both palms.'); line('Circle 5 more seconds, then swipe a hand to send it.'); y += 14;
+  head('Reversal Red: repels', '#ff6a5c'); line('Hold two fingers up until it bursts.'); y += 14;
+  head('Maximum Output Red', '#ff6a5c'); line('Right after Red, hold your open palm out in front.'); y += 14;
+  head('Close up', '#d8b46a'); line('Punch: make a fist and throw it forward.'); line('Palm combo: grab the dummy with grip, then hit it'); line('3 times with your other open palm.');
+  const tx = new THREE.CanvasTexture(c); tx.colorSpace = THREE.SRGBColorSpace; tx.anisotropy = 8;
+  const s = new THREE.Group(), w = 1.6, h = w * H / W, m = new THREE.Mesh(new THREE.PlaneGeometry(w, h), new THREE.MeshBasicMaterial({ map: tx }));
+  const wood = new THREE.MeshBasicMaterial({ color: 0x5a3d25 }), back = new THREE.Mesh(new THREE.BoxGeometry(w + .06, h + .06, .04), wood); back.position.z = -.025;
+  m.position.y = back.position.y = .45 + h / 2; s.add(m, back);
+  for (const x of [-.65, .65]) { const p = new THREE.Mesh(new THREE.BoxGeometry(.07, .6, .07), wood); p.position.set(x, .25, -.03); s.add(p); }
+  s.position.set(3.9, 0, .9); s.scale.setScalar(1.25); s.rotation.y = -.85; scene.add(s); return s;
 }

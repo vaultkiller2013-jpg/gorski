@@ -2,10 +2,15 @@
 
 A VR anime powers game in the browser. **Play:** https://vaultkiller2013-jpg.github.io/gorski/
 
-- Hold grip to point, hold trigger for two fingers, hold both for a fist.
-- **Lapis Blue** pulls: circle both hands close together, grab the orb with grip, then throw and let go.
+- Hold grip to point, trigger for two fingers, both for a fist, neither for an open palm. Left stick moves, right stick turns.
+- **Lapis Blue** pulls: circle both hands close together (not in fists), grab the orb with grip, then throw and let go.
+- **Maximum Output Blue**: keep circling until it rings, push it out with both palms, circle 5 more seconds, then swipe a hand to send it that way.
 - **Reversal Red** repels: hold two fingers up until it bursts. It also blasts Blue away.
-- Left stick moves, right stick turns.
+- **Maximum Output Red**: right after Red, hold that hand's open palm out in front. Twice the power.
+- **Punch**: throw a fist forward to send wind flying.
+- **Palm combo**: hold the dummy with grip and hit it 3 times with your other open palm.
+
+Every sound is original and made by `battlegrounds-src/make_sfx.py`.
 
 The code is in `battlegrounds-src/`. Run `npm install` and `npm run build` there to rebuild `game.js`. Charge times, pull and push strength are in `TUNE` in `src/powers.js`.
 

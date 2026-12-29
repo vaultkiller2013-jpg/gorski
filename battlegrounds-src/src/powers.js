@@ -1,21 +1,28 @@
-import { world, addEnergy, V3, clamp, lerp, rand, randDir, smooth, damp, HALF } from './shared.js';
-import { Orb3D, BLUE, RED, WHITE } from './vfx.js';
 import * as THREE from 'three';
+import { world, addEnergy, V3, Q4, clamp, lerp, rand, randDir, smooth, damp, HALF } from './shared.js';
+import { Orb3D, BLUE, RED, WHITE } from './vfx.js';
 
 export const TUNE = {
-  circleTurns: 1.5,      // loops each hand has to draw
-  handsApart: 1.0,       // metres; hands further apart than this don't count
-  redWait: .4, redCharge: 2.4, // seconds: hold before it glows, then time to burst
-  redReach: 10, redPower: 15,
-  blueReach: 10, bluePull: 30, blueLife: 5.5,
+  circleTurns: 1.5,             // loops each hand has to draw to make Blue
+  handsApart: 1.0,              // metres; hands further apart than this don't count
+  redWait: .4, redCharge: 2.4,  // seconds: hold before it glows, then time to burst
+  redReach: 15, redPower: 25,
+  bluePull: 52, blueReach: 14, blueLife: 5.5,
+  maxBlueCharge: 2.2,           // extra seconds of circling before Blue can be pushed out
+  maxBlueFeed: 5,               // seconds of circling after the push before you can swipe
+  maxBluePull: 105, maxBlueReach: 22, maxBlueSpeed: 24,
+  maxRedWindow: 2.5,            // seconds after Red to open your palm
+  maxRedCharge: 2, maxRedTimes: 2,
+  punchSpeed: 2, punchPower: 13, palmSpeed: 1.1, palmHits: 3, palmLaunch: 27,
 };
+const WIND = new THREE.Color(.72, .86, 1), HOT = new THREE.Color(1, .45, .35), DUST = new THREE.Color(.62, .55, .42);
 
 // Watches both hands draw circles. Works for hands orbiting each other or
 // going round an imaginary ball together. Straight shakes and swings don't count.
 export class CircleDetector {
   constructor() { this.h = [0, 1].map(() => ({ last: null, dir: null, w: new V3(), idle: 0 })); this.progress = 0; }
   update(dt, L, R, allowed) {
-    const near = L.distanceTo(R) < TUNE.handsApart;
+    const near = L.distanceTo(R) < TUNE.handsApart, full = TUNE.circleTurns * Math.PI * 2;
     [L, R].forEach((p, i) => {
       const h = this.h[i]; h.idle += dt; if (!h.last) { h.last = p.clone(); return; }
       const d = p.clone().sub(h.last), l = d.length();
@@ -29,9 +36,9 @@ export class CircleDetector {
         }
         h.dir = d; h.last.copy(p); h.idle = 0;
       }
-      const leak = !allowed || !near ? 8 : h.idle > .25 ? 4 : .5, m = h.w.length(); if (m > 0) h.w.setLength(Math.max(0, m - leak * dt));
+      const leak = !allowed || !near ? 8 : h.idle > .25 ? 4 : .5, m = h.w.length(); if (m > 0) h.w.setLength(clamp(m - leak * dt, 0, full * 1.15));
     });
-    this.progress = clamp(Math.min(this.h[0].w.length(), this.h[1].w.length()) / (TUNE.circleTurns * Math.PI * 2));
+    this.progress = clamp(Math.min(this.h[0].w.length(), this.h[1].w.length()) / full);
     return this.progress;
   }
   clear() { this.h.forEach((h) => h.w.set(0, 0, 0)); this.progress = 0; }
@@ -41,120 +48,280 @@ export class Powers {
   constructor(scene, fx, dummy, avatar) {
     Object.assign(this, { fx, dummy, avatar });
     this.circle = new CircleDetector(); this.blues = [0, 1].map(() => ({ on: false, vis: new Orb3D(scene, BLUE, 1), p: new V3(), v: new V3() }));
-    this.seed = new Orb3D(scene, BLUE, 1); this.reds = [0, 1].map(() => ({ t: 0, spent: false, vis: new Orb3D(scene, RED, -1), p: new V3() }));
-    this.hist = [[], []]; this.prevGrip = [false, false]; this.shock = { t: 9 }; this.clock = 0; this.tick = 0;
+    this.seed = new Orb3D(scene, BLUE, 1); this.reds = [0, 1].map(() => ({ t: 0, mt: 0, win: 0, spent: false, vis: new Orb3D(scene, RED, -1), p: new V3() }));
+    this.kin = [0, 1].map(() => ({ trail: [], v: new V3(), sp: 0, palm: new V3(), out: new V3() })); this.prevGrip = [false, false];
+    this.shock = { t: 9 }; this.clock = 0; this.tick = 0; this.timers = []; this.gusts = []; this.punch = [0, 1].map(() => ({ ready: true, cool: 0 }));
+    this.hold = null; this.ext = 0; this.fwd = new V3(0, 0, -1); this.flat = new V3(0, 0, -1);
     this.out = { lift: 0, flutter: 0, aura: new V3() }; this.log = []; this.haptic = () => {};
   }
   say(e) { this.log.push({ e, t: +this.clock.toFixed(2) }); if (this.log.length > 60) this.log.shift(); }
+  later(s, fn) { this.timers.push({ t: this.clock + s, fn }); }
+  both(v, ms) { this.haptic(0, v, ms); this.haptic(1, v, ms); }
 
-  // hands: [{grip, trigger, local (rig space), pose, charge}], updated in place with pose and charge
-  update(dt, hands, origin) {
-    this.clock += dt; const { parts, arcs, shocks, sound } = this.fx, A = this.avatar;
-    const beat = (this.tick += dt) > 1 / 60; if (beat) this.tick = 0;
-    this.out.lift = 0; this.out.flutter = 0; this.out.aura.set(0, 0, 0);
-    let gather = 0, gatherAt = null, gatherRate = 1, pull0 = 0, pullAt = null;
-
-    // ---- Lapis Blue: gather -------------------------------------------------------
-    const redBusy = this.reds.some((r) => r.t > TUNE.redWait), held = this.blues.some((b) => b.on && b.state !== 'fly');
-    const pr = this.circle.update(dt, hands[0].local, hands[1].local, !redBusy && !held && this.blues.some((b) => !b.on));
-    const mid = A.palm[0].clone().add(A.palm[1]).multiplyScalar(.5);
-    if (pr > .12) {
-      const k = smooth(.12, 1, pr); this.seed.set(mid, .012 + k * .055, .35 + k * .8, dt); gather = .15 + k * .75; gatherAt = mid; gatherRate = .85 + k * .5;
-      addEnergy(mid, BLUE, k * 1.1, 2.4, k * .5); this.out.lift = k * .5; this.out.flutter = k * .5; this.out.aura.set(.02, .1, .3).multiplyScalar(k);
-      if (beat) { parts.inflow(mid, .15, .55, BLUE, 1 + Math.floor(k * 4), 9, .006); for (const p of A.palm) if (Math.random() < k * .25) arcs.add(p, mid, BLUE, .004, .09, .3); }
-      this.haptic(0, .1 + k * .4, 20); this.haptic(1, .1 + k * .4, 20);
-    } else this.seed.set(mid, 0, 0, dt);
-    if (pr >= 1) {
-      const b = this.blues.find((x) => !x.on); this.circle.clear();
-      if (b) { Object.assign(b, { on: true, state: 'hover', age: 0, hand: -1, r: .067, kick: 0 }); b.p.copy(mid); b.v.set(0, 0, 0); shocks.add('shell', mid, BLUE, .6, .06, .3); shocks.add('flash', mid, BLUE, .5, 1.1, .35); sound.play('blue_form', { p: mid, from: .3 }); this.haptic(0, .9, 120); this.haptic(1, .9, 120); this.say('blue-made'); }
-    }
-
-    // ---- hand poses, exactly as asked ------------------------------------------------
+  // Palm position and speed, measured inside the play space so walking and turning don't count.
+  track(hands, rig) {
+    const rq = rig.getWorldQuaternion(new Q4());
     hands.forEach((h, i) => {
-      const g = h.grip > .5, t = h.trigger > .5; h.pose = g && t ? 'fist' : g ? 'point' : t ? 'two' : pr > .08 ? 'cup' : 'open'; h.charge = 0;
-      const H = this.hist[i]; H.push({ p: A.palm[i].clone().sub(origin), t: this.clock }); while (H.length > 2 && this.clock - H[0].t > .09) H.shift();
-      const near = this.blues.find((b) => b.on && b.state === 'hover' && b.age > .15 && b.p.distanceTo(A.palm[i]) < .3);
-      if (g && !this.prevGrip[i] && near) { near.state = 'held'; near.hand = i; sound.play('blue_grab', { p: near.p, vol: .8 }); this.haptic(i, .7, 60); this.say('blue-grabbed'); }
+      const k = this.kin[i], s = this.avatar.scale; k.out.set(i ? -1 : 1, 0, 0).applyQuaternion(h.q);
+      k.palm.set((i ? -1 : 1) * .075, -.02, 0).multiplyScalar(s).applyQuaternion(h.q).add(h.p);
+      const T = k.trail, p = rig.worldToLocal(k.palm.clone()); T.push({ p, t: this.clock }); while (T.length > 2 && this.clock - T[0].t > .3) T.shift();
+      let a = T[0]; for (const q of T) if (this.clock - q.t >= .065) a = q; const span = this.clock - a.t;
+      if (span > .01) k.v.copy(p).sub(a.p).divideScalar(span).applyQuaternion(rq); else k.v.set(0, 0, 0); k.sp = k.v.length();
+    });
+    this.rq = rq;
+  }
+  // A quick, straight drag of one hand. Circling hands never move this straight.
+  swipe() {
+    for (const [i, k] of this.kin.entries()) { const T = k.trail; if (T.length < 3) continue; let path = 0; for (let n = 1; n < T.length; n++) path += T[n].p.distanceTo(T[n - 1].p);
+      const d = T[T.length - 1].p.clone().sub(T[0].p), l = d.length(); if (l > .4 && l / path > .93 && k.sp > 1.3) return { i, dir: d.divideScalar(l).applyQuaternion(this.rq) }; }
+    return null;
+  }
+
+  // hands: [{grip, trigger, local, p, q}], updated in place with pose and charge
+  update(dt, hands, head, rig) {
+    this.clock += dt; const { sound } = this.fx, origin = head.p;
+    this.beat = (this.tick += dt) > 1 / 60; if (this.beat) this.tick = 0;
+    for (let i = this.timers.length; i--;) if (this.timers[i].t <= this.clock) this.timers.splice(i, 1)[0].fn();
+    this.out.lift = 0; this.out.flutter = 0; this.out.aura.set(0, 0, 0);
+    this.fwd.set(0, 0, -1).applyQuaternion(head.q); if (Math.abs(this.fwd.y) < .95) this.flat.set(this.fwd.x, 0, this.fwd.z).normalize();
+    this.snd = { gather: 0, gp: null, gr: 1, pull: 0, pp: null, max: 0, mp: null, mr: 1 };
+    this.track(hands, rig);
+    const pr = this.gather(dt, hands, origin);
+    this.poses(dt, hands, pr); this.melee(dt, hands, origin);
+    for (const b of this.blues) this.blue(dt, b, hands, origin, pr);
+    hands.forEach((h, i) => this.red(dt, h, i, pr, origin));
+    this.windUpdate(dt);
+
+    // explosion wavefront running through the grass
+    const S = this.shock; S.t += dt; world.uS.value.w = S.t * (S.v || 15); world.uSA.value = S.t < 1.1 ? (S.power || 0) * (1 - S.t / 1.1) : 0;
+    if (S.t < .35) { addEnergy(S.p, S.c, 5 * (1 - S.t / .35) * S.power, 9 * Math.max(1, S.power), 0); this.out.flutter = 1; }
+    const s = this.snd; sound.loop('blue_gather', s.gather, s.gp, s.gr); sound.loop('blue_pull', s.pull, s.pp); sound.loop('max_blue', s.max, s.mp, s.mr);
+  }
+
+  // ---- circling hands: makes Blue, then feeds a Blue that already exists --------------------------
+  gather(dt, hands, origin) {
+    const { parts, arcs, shocks, sound } = this.fx;
+    const redBusy = this.reds.some((r) => r.t > TUNE.redWait || r.max), held = this.blues.some((b) => b.on && b.state === 'held');
+    const fist = hands.some((h) => h.grip > .5 && h.trigger > .5);          // a fist never makes Blue
+    const mid = this.mid = this.kin[0].palm.clone().add(this.kin[1].palm).multiplyScalar(.5);
+    const max = this.blues.find((b) => b.on && (b.state === 'max' || b.state === 'sweep')), orb = this.blues.find((b) => b.on && b.state === 'hover' && b.p.distanceTo(mid) < .7);
+    const pr = this.circle.update(dt, hands[0].local, hands[1].local, !redBusy && !held && !fist && !this.hold && (max || orb || this.blues.some((b) => !b.on)));
+    const f = this.kin.map((k) => k.palm.clone().sub(origin).dot(this.flat)), reach = (f[0] + f[1]) / 2; this.pushed = reach - this.ext; this.ext = lerp(this.ext, reach, damp(3, dt));
+
+    if (!max && !orb && pr > .12) {
+      const k = smooth(.12, 1, pr); this.seed.set(mid, .012 + k * .055, .35 + k * .8, dt); Object.assign(this.snd, { gather: .15 + k * .75, gp: mid, gr: .85 + k * .5 });
+      addEnergy(mid, BLUE, k * 1.1, 2.4, k * .5); this.out.lift = k * .5; this.out.flutter = k * .5; this.out.aura.set(.02, .1, .3).multiplyScalar(k);
+      if (this.beat) { parts.inflow(mid, .15, .55, BLUE, 1 + Math.floor(k * 4), 9, .006); for (const q of this.kin) if (Math.random() < k * .25) arcs.add(q.palm, mid, BLUE, .004, .09, .3); }
+      this.both(.1 + k * .4, 20);
+    } else this.seed.set(mid, 0, 0, dt);
+    if (!max && !orb && pr >= 1) {
+      const b = this.blues.find((x) => !x.on); this.circle.clear();
+      if (b) { Object.assign(b, { on: true, state: 'hover', age: 0, hand: -1, r: .067, kick: 0, q: 0, ready: false, armed: false, fed: 0, idle: 0, caught: false, ending: false }); b.p.copy(mid); b.v.set(0, 0, 0);
+        shocks.add('shell', mid, BLUE, .6, .06, .3); shocks.add('flash', mid, BLUE, .5, 1.1, .35); sound.play('blue_form', { p: mid, from: .3 }); this.both(.9, 120); this.say('blue-made'); }
+    }
+    return pr;
+  }
+
+  poses(dt, hands, pr) {
+    const { sound } = this.fx;
+    hands.forEach((h, i) => {
+      const g = h.grip > .5, t = h.trigger > .5, k = this.kin[i], r = this.reds[i]; h.raw = g && t ? 'fist' : g ? 'point' : t ? 'two' : 'open';
+      h.pose = h.raw === 'open' ? (r.max || k.sp > 1 && this.hold ? 'palm' : pr > .08 ? 'cup' : 'open') : h.raw; h.charge = 0;
+      if (g && !this.prevGrip[i]) {
+        const near = this.blues.find((b) => b.on && b.state === 'hover' && b.age > .15 && b.p.distanceTo(k.palm) < .24 + b.r);
+        if (near) { near.state = 'held'; near.hand = i; near.ready = false; near.q = 0; sound.play('blue_grab', { p: near.p, vol: .8 }); this.haptic(i, .7, 60); this.say('blue-grabbed'); }
+        else if (!this.hold) { const n = this.dummy.near(k.palm); if (n.d < .24) { this.hold = { i, k: n.k, hits: 0, cool: 0, since: 0, clear: true }; this.dummy.grab(n.k, k.palm); sound.play('dummy_grab', { p: k.palm }); this.haptic(i, .6, 70); this.say('dummy-grabbed'); } }
+      }
       this.prevGrip[i] = g;
     });
+  }
 
-    // ---- Lapis Blue: hover, hold, fly -------------------------------------------------
-    for (const b of this.blues) {
-      if (!b.on) { b.vis.set(b.p, 0, 0, dt); continue; }
-      b.age += dt; let pull = 0;
-      if (b.state === 'hover') {
-        b.v.multiplyScalar(Math.exp(-4 * dt)); b.p.addScaledVector(b.v, dt); b.p.y += Math.sin(this.clock * 2.4) * .0006; b.r = lerp(b.r, .085, damp(5, dt));
-        if (b.age > 15) this.implode(b);
-      } else if (b.state === 'held') {
-        const h = hands[b.hand]; h.pose = 'grab'; b.p.lerp(A.palm[b.hand], damp(30, dt)); b.r = lerp(b.r, .062, damp(8, dt)); this.haptic(b.hand, .12, 20);
-        if (h.grip < .35) {
-          const H = this.hist[b.hand], a = H[0], z = H[H.length - 1], v = z.p.clone().sub(a.p).divideScalar(Math.max(z.t - a.t, .01));
-          b.v.copy(v).multiplyScalar(1.7).clampLength(0, 16); b.hand = -1;
-          if (v.length() > .7) { b.state = 'fly'; b.age = 0; sound.play('blue_throw', { p: b.p.clone().addScaledVector(b.v, .06) }); b.ending = false; shocks.add('shell', b.p, BLUE, .08, .7, .35); this.say('blue-thrown'); } else { b.state = 'hover'; b.age = .2; }
+  // ---- fists and palms -----------------------------------------------------------------------------
+  melee(dt, hands, origin) {
+    const { parts, arcs, shocks, sound } = this.fx, D = this.dummy, H = this.hold;
+    if (H) {
+      const h = hands[H.i], j = 1 - H.i, o = hands[j], k = this.kin[j]; h.pose = 'grab'; H.cool -= dt; H.since += dt; if (H.since > 4) H.hits = 0;
+      if (h.grip < .35 || !D.pin) { D.release(); this.hold = null; this.say('dummy-released'); }
+      else {
+        D.pin.p.copy(this.kin[H.i].palm); const n = D.near(k.palm); if (n.d > .3 || k.sp < .5) H.clear = true;
+        if (o.raw === 'open' && H.clear && H.cool <= 0 && k.sp > TUNE.palmSpeed && n.d < .25) {
+          H.hits++; H.cool = .2; H.since = 0; H.clear = false; const p = k.palm.clone(), dir = k.v.clone().normalize(), w = H.hits / TUNE.palmHits; this.say('palm-' + H.hits);
+          shocks.add('flash', p, WIND, .25, .6 + w * .9, .22); shocks.add('ring', p, WIND, .06, .5 + w * 1.1, .32, dir); shocks.add('shell', p, WIND, .05, .35 + w * .5, .28); parts.outflow(p, .04, WIND, 18 + H.hits * 14, 3 + H.hits * 1.6, .008, .35); parts.smoke(p, .08, 4, DUST, 1.6, .22);
+          D.flash(WHITE, .8); D.shove(p, dir, 2.5 + H.hits); this.haptic(j, .6 + w * .4, 90); this.haptic(H.i, .4 + w * .4, 90);
+          if (H.hits >= TUNE.palmHits) {
+            const go = this.flat.clone().lerp(dir, .15).setY(.24).normalize(); this.hold = null; D.release(); D.launch(go, TUNE.palmLaunch); this.say('palm-launch'); sound.play('palm_launch', { p, vol: 1.4 }); this.both(1, 240);
+            for (let i = 0; i < 4; i++) this.later(i * .05, () => shocks.add('ring', p.clone().addScaledVector(go, .3 + i * .8), WIND, .1, 1 + i * .5, .5, go));
+            shocks.add('disc', p, WIND, .2, 5, .6); parts.chips(p, 1.2, 50, 4, 4.5); parts.smoke(p, .2, 12, DUST, 5, .6); this.streaks(p, go, WIND, 50, 12, 26, .3); for (let i = 0; i < 6; i++) arcs.add(p, p.clone().addScaledVector(randDir(), rand(.5, 1.4)), WIND, .012, .18, .25);
+            this.boomRing(p, WIND, .3, 18); this.trail = .55;
+          } else sound.play('palm_hit', { p, rate: .9 + H.hits * .14, vol: 1.2 });
         }
-      } else {
-        const slow = b.age < .45 ? .5 : 2.6; b.v.multiplyScalar(Math.exp(-slow * dt)); b.p.addScaledVector(b.v, dt);
-        if (b.p.y < .55) { b.p.y = .55; b.v.y = Math.abs(b.v.y) * .4; }
-        pull = smooth(0, .35, b.age); b.r = lerp(b.r, .2, damp(3, dt));
-        const L = TUNE.blueLife; if (b.age > L - .33 && !b.ending) { b.ending = true; sound.play('blue_end', { p: b.p }); } if (b.age > L - .5) b.r = lerp(b.r, .32, damp(6, dt));
-        const reach = this.dummy.center.distanceTo(b.p); if (reach < 1.1) b.v.multiplyScalar(Math.exp(-9 * dt));
-        const got = this.dummy.attract(b.p, TUNE.bluePull * pull, TUNE.blueReach); if (got > 7) { this.dummy.flash(BLUE, .18); if (!b.caught) { b.caught = true; sound.play('dummy_hit', { p: this.dummy.center, vol: .6, rate: .85 }); this.say('dummy-pulled'); } }
-        if (beat) {
-          parts.inflow(b.p, 1.2, 4.5, BLUE, 5, 15, .017); if (b.p.y < 3) parts.chips(b.p, 2.6, 2, .8, 0, b.p);
-          if (Math.random() < .3) arcs.add(b.p, b.p.clone().addScaledVector(randDir(), rand(.4, .9)), BLUE, .014, .12, .35);
-          if (got > 7 && Math.random() < .35) arcs.add(this.dummy.p[(Math.random() * 15) | 0], b.p, BLUE, .012, .1, .2);
-        }
-        if ((b.kick -= dt) < 0) { b.kick = .42; shocks.add('shell', b.p, BLUE, 2.4, .2, .42); if (b.p.y < 2.2) shocks.add('disc', b.p, BLUE, 3.6, .3, .5); }
-        if (b.age > L || Math.abs(b.p.x) > HALF + 12 || Math.abs(b.p.z) > HALF + 12) { this.implode(b); continue; }
       }
-      if (!b.on) { b.vis.set(b.p, 0, 0, dt); continue; }
-      b.vis.set(b.p, b.r, 1, dt); addEnergy(b.p, BLUE, 1.6 + pull * 1.8, 2.5 + pull * 5, .4 + pull * 2.6); if (pull > pull0) { pull0 = pull; pullAt = b.p; } else if (!pull && gather < .3) { gather = .3; gatherAt = b.p; gatherRate = 1.15; }
-      if (beat && !pull) parts.inflow(b.p, .2, .5, BLUE, 2, 8, .005);
-      const d = b.p.distanceTo(origin); this.out.flutter = Math.max(this.out.flutter, clamp(1 - d / 6) * (.35 + pull * .7));
     }
+    if (this.trail > 0) { this.trail -= dt; if (this.beat) { parts.smoke(D.center, .15, 1, DUST, .4, .35); this.streaks(D.center, this.flat.clone().negate(), WIND, 2, 1, 4, .4); } }
 
-    // ---- Reversal Red: charge ----------------------------------------------------------
+    // Punches: a fist thrown forward fires the air in front of it.
     hands.forEach((h, i) => {
-      const r = this.reds[i], on = h.pose === 'two' && pr < .3;
-      if (!on) { if (r.snd) { r.snd.stop(); r.snd = null; sound.play('red_fizzle', { p: r.p, vol: .7 }); } r.said = false; if (r.t > TUNE.redWait + .2 && !r.spent) { parts.outflow(r.p, .02, RED, 24, 1.2, .007, .4); this.say('red-cancelled'); } r.t = 0; r.spent = h.pose === 'two' && r.spent; r.vis.set(r.p, 0, 0, dt); return; }
-      if (r.spent) { r.vis.set(r.p, 0, 0, dt); return; }
-      r.t += dt; r.p.copy(A.tip[i]).addScaledVector(A.fdir[i], .03);
-      const k = clamp((r.t - TUNE.redWait) / TUNE.redCharge); if (k <= 0) { r.vis.set(r.p, 0, 0, dt); return; }
-      if (!r.said) { r.said = true; r.snd = sound.play('red_charge', { p: r.p, vol: .95, rate: 2.4 / TUNE.redCharge }); this.say('red-glowing'); }
-      h.charge = k; if (r.snd) r.snd.move(r.p); const end = k > .85 ? (k - .85) / .15 : 0;
-      r.vis.set(r.p, .008 + k * .045 - end * .022, .5 + k * .8 + end * .6, dt); addEnergy(r.p, RED, .5 + k * 2.2, 1.6 + k * 3.5, -k * 2.2);
-      this.out.lift = Math.max(this.out.lift, k); this.out.flutter = Math.max(this.out.flutter, k); this.out.aura.x += .4 * k; this.out.aura.y += .03 * k;
-      if (beat) { parts.outflow(r.p, .015, RED, 1 + Math.floor(k * 5), 1 + k * 3, .004 + k * .005, .45); if (Math.random() < k * .5) arcs.add(r.p, r.p.clone().addScaledVector(randDir(), .08 + k * .22), RED, .004, .08, .35); if (k > .35 && Math.random() < .5) parts.chips(origin, 1.8, 1, 1.4 * k + .4, .8); }
-      r.pulse = (r.pulse || 0) - dt; if (r.pulse < 0) { r.pulse = lerp(.42, .13, k); shocks.add('shell', r.p, RED, .03, .18 + k * .6, .4); }
-      this.haptic(i, .15 + k * .7, 20);
-      this.dummy.attract(r.p, -k * 5, 2.6);
-      for (const b of this.blues) if (b.on && b.state !== 'held') { const d = b.p.clone().sub(r.p), l = d.length(); if (l < 2.5) b.v.addScaledVector(d.divideScalar(l + .01), k * 9 * dt * (1 - l / 2.5)); }
-      if (k >= 1) { r.t = 0; r.spent = true; r.said = false; if (r.snd) { r.snd.stop(.03); r.snd = null; } this.explode(r.p.clone().addScaledVector(A.fdir[i], .45), A.fdir[i].clone()); this.haptic(0, 1, 260); this.haptic(1, 1, 260); r.vis.set(r.p, 0, 0, dt); }
+      const k = this.kin[i], P = this.punch[i]; P.cool -= dt; if (k.sp < .9) P.ready = true;
+      if (h.raw !== 'fist' || h.pose !== 'fist' || !P.ready || P.cool > 0 || k.sp < TUNE.punchSpeed) return;
+      const dir = k.v.clone().normalize(); if (dir.dot(this.fwd) < .4) return;
+      dir.lerp(this.fwd, .4).normalize(); P.ready = false; P.cool = .22; this.gust(k.palm.clone().addScaledVector(dir, .12), dir, clamp(k.sp / 3, .8, 1.6)); this.haptic(i, .9, 110);
     });
-
-    // ---- explosion wavefront running through the grass
-    const S = this.shock; S.t += dt; world.uS.value.w = S.t * 15; world.uSA.value = S.t < 1.1 ? (S.power || 0) * (1 - S.t / 1.1) : 0;
-    if (S.t < .35) { addEnergy(S.p, S.c, 5 * (1 - S.t / .35) * S.power, 9, 0); this.out.flutter = 1; }
-    sound.loop('blue_gather', gather, gatherAt, gatherRate); sound.loop('blue_pull', pull0 * .95, pullAt);
+  }
+  gust(p, dir, pow) {
+    const { parts, shocks, sound } = this.fx; this.say('punch-wind'); sound.play('punch_wind', { p: p.clone().addScaledVector(dir, .6), vol: .9 + pow * .3, rate: rand(.92, 1.08) });
+    this.gusts.push({ p, dir, pow, t: 0, ring: 0, hit: false }); shocks.add('flash', p, WIND, .15, .7 * pow, .16); shocks.add('ring', p, WIND, .06, .6 * pow, .25, dir); this.streaks(p, dir, WIND, 34, 9, 24, .22);
+    if (p.y < 1.9) parts.smoke(new V3(p.x, .2, p.z).addScaledVector(dir, .8), .3, 5, DUST, 2, .4);
+  }
+  streaks(p, dir, c, n, v0, v1, spread) { for (let i = 0; i < n; i++) this.fx.parts.add({ p: p.clone().addScaledVector(randDir(), .07), v: randDir().multiplyScalar(spread).add(dir).normalize().multiplyScalar(rand(v0, v1)), c: Math.random() < .3 ? WHITE : c, s: rand(.006, .015), life: rand(.18, .5), a: .75, drag: 2, st: .05 }); }
+  windUpdate(dt) {
+    const { parts, shocks } = this.fx, D = this.dummy;
+    this.gusts = this.gusts.filter((g) => {
+      g.t += dt; g.p.addScaledVector(g.dir, 19 * dt); const w = .4 + g.t * 2.2, fade = 1 - g.t / .55; if (fade <= 0) return false;
+      addEnergy(new V3(g.p.x, Math.max(.2, g.p.y * .35), g.p.z), WHITE, 0, 1, -3.2 * g.pow * fade);
+      if ((g.ring -= dt) < 0) { g.ring = .055; shocks.add('ring', g.p, WIND, w * .35, w * 1.15 * g.pow, .3, g.dir); }
+      if (this.beat) { // air twisting round the line of the punch
+        const a = new V3(0, 1, 0).cross(g.dir).normalize(), b = new V3().crossVectors(g.dir, a);
+        for (let i = 0; i < 5; i++) { const q = g.t * 38 + i * 1.257, r = a.clone().multiplyScalar(Math.cos(q)).addScaledVector(b, Math.sin(q)); parts.add({ p: g.p.clone().addScaledVector(r, w * .6), v: g.dir.clone().multiplyScalar(9).addScaledVector(r, 2.5), c: WIND, s: .011, life: .32, a: .7 * fade, drag: 3, st: .06 }); }
+        if (g.p.y < 2.4) parts.chips(g.p, .7 * w, 3, 2.6, 1.5);
+      }
+      if (!g.hit && D.center.distanceTo(g.p) < .75 + w * .5) { g.hit = true; const J = TUNE.punchPower * g.pow * (.5 + .5 * fade); D.launch(g.dir.clone().add(new V3(0, .28, 0)).normalize(), J); D.flash(WHITE, .7); this.fx.sound.play('dummy_hit', { p: D.center }); this.say('punch-hit'); shocks.add('flash', D.center, WIND, .3, 1.3, .22); }
+      return true;
+    });
   }
 
-  explode(p, aim) {
-    const { parts, arcs, shocks, sound } = this.fx; this.say('red-burst');
-    shocks.add('flash', p, RED, 1, 3.2, .3); shocks.add('shell', p, RED, .1, 3.2, .55); shocks.add('shell', p, new THREE.Color(1, .45, .35), .1, 1.7, .28); shocks.add('shell', p, RED, .2, 7, .95); shocks.add('disc', p, RED, .3, 9, .9);
-    parts.outflow(p, .1, RED, 170, 13, .022, .75); parts.outflow(p, .05, WHITE, 40, 7, .012, .5);
-    for (let i = 0; i < 60; i++) parts.add({ p, v: randDir().lerp(aim, .45).multiplyScalar(rand(8, 22)), c: RED, s: rand(.012, .03), life: rand(.35, .9), drag: 1.8, st: .06 });
-    for (let i = 0; i < 40; i++) parts.add({ p: p.clone().addScaledVector(randDir(), rand(.3, 2)), v: randDir().multiplyScalar(.5).add(_up), c: RED, s: rand(.006, .013), life: rand(1.2, 2.8), drag: .6, g: -.35, st: .02 });
-    parts.smoke(p, .3, 14, new THREE.Color(.55, .06, .07), 5, .8); parts.chips(p, 2.4, 90, 5.5, 5);
-    for (let i = 0; i < 12; i++) arcs.add(p, p.clone().addScaledVector(randDir(), rand(.8, 2.6)), RED, .022, .22, .28);
-    sound.play('red_burst', { vol: 1.5 }); this.shock = { t: 0, p: p.clone(), c: RED, power: 1 }; world.uS.value.set(p.x, 0, p.z, 0);
-    const J = this.dummy.blast(p, TUNE.redPower, TUNE.redReach, aim); if (J > 0) { this.dummy.flash(RED, 1); sound.play('dummy_hit', { p: this.dummy.center }); this.say('dummy-blasted'); }
-    for (const b of this.blues) if (b.on && b.state !== 'held') { const d = b.p.clone().sub(p), l = d.length(); if (l < TUNE.redReach) { b.v.addScaledVector(d.divideScalar(l + .01).lerp(aim, .3), 20 * (1 - l / TUNE.redReach)); arcs.add(p, b.p, WHITE, .02, .25, .15); shocks.add('shell', b.p, BLUE, .1, 1, .4); sound.play('clash', { p: b.p, vol: .9, gap: .2 }); if (b.state === 'hover') { b.state = 'fly'; b.age = 0; } this.say('blue-repelled'); } }
+  // ---- Lapis Blue: hover, hold, fly, and Maximum Output --------------------------------------------
+  blue(dt, b, hands, origin, pr) {
+    const { parts, arcs, shocks, sound } = this.fx, D = this.dummy, beat = this.beat;
+    if (!b.on) { b.vis.set(b.p, 0, 0, dt); return; }
+    b.age += dt; let pull = 0, big = 0; const circling = pr > .1;
+    if (b.state === 'hover') {
+      b.v.multiplyScalar(Math.exp(-4 * dt)); b.p.addScaledVector(b.v, dt); b.p.y += Math.sin(this.clock * 2.4) * .0006;
+      if (circling && b.p.distanceTo(this.mid) < .7) { // still circling: overcharge it
+        b.p.lerp(this.mid, damp(9, dt)); b.age = .3; b.q = Math.min(1, b.q + dt / TUNE.maxBlueCharge);
+        if (b.q >= 1 && !b.ready) { b.ready = true; sound.play('max_ready', { p: b.p }); shocks.add('shell', b.p, BLUE, 1.6, .12, .35); shocks.add('flash', b.p, BLUE, .6, 1.6, .35); shocks.add('disc', b.p, BLUE, 3.5, .2, .5); this.both(1, 200); this.say('max-blue-ready'); }
+      }
+      if (b.ready) {
+        b.p.lerp(this.mid, damp(this.mid.distanceTo(b.p) < .6 ? 10 : 0, dt)); this.both(.35, 20); if (beat && Math.random() < .5) arcs.add(b.p, b.p.clone().addScaledVector(randDir(), rand(.15, .4)), BLUE, .007, .1, .35);
+        const v = this.kin.map((k) => k.v.dot(this.flat)); if (Math.min(v[0], v[1]) > .55 && this.pushed > .1) return this.pushOut(b, origin);
+      }
+      b.r = lerp(b.r, .085 + b.q * .055 + (b.ready ? .02 : 0), damp(5, dt)); Object.assign(this.snd, { gather: .3 + b.q * .6, gp: b.p, gr: 1.15 - b.q * .35 });
+      this.out.lift = Math.max(this.out.lift, b.q * .8); if (b.q > .02) { this.out.aura.set(.02, .1, .3).multiplyScalar(b.q); this.out.flutter = Math.max(this.out.flutter, b.q); }
+      if (beat) parts.inflow(b.p, .2, .5 + b.q * 1.2, BLUE, 2 + Math.floor(b.q * 5), 8 + b.q * 6, .005 + b.q * .004);
+      if (b.age > 15) return this.implode(b);
+    } else if (b.state === 'held') {
+      const h = hands[b.hand], k = this.kin[b.hand]; h.pose = 'grab'; b.p.lerp(k.palm, damp(34, dt)); b.r = lerp(b.r, .062, damp(8, dt)); this.haptic(b.hand, .12, 20); Object.assign(this.snd, { gather: .3, gp: b.p, gr: 1.2 });
+      if (beat) parts.inflow(b.p, .2, .5, BLUE, 2, 8, .005);
+      if (h.grip < .35) {
+        b.hand = -1; b.v.copy(k.v).multiplyScalar(1.8).clampLength(0, 19);
+        if (k.sp > .7) { b.state = 'fly'; b.age = 0; b.ending = false; sound.play('blue_throw', { p: b.p.clone().addScaledVector(b.v, .06) }); shocks.add('shell', b.p, BLUE, .08, .7, .35); this.say('blue-thrown'); } else { b.state = 'hover'; b.age = .2; }
+      }
+    } else if (b.state === 'fly') {
+      const slow = b.age < .45 ? .5 : 2.6; b.v.multiplyScalar(Math.exp(-slow * dt)); b.p.addScaledVector(b.v, dt);
+      if (b.p.y < .55) { b.p.y = .55; b.v.y = Math.abs(b.v.y) * .4; }
+      pull = smooth(0, .3, b.age); b.r = lerp(b.r, .27, damp(3, dt)); const L = TUNE.blueLife; if (b.age > L - .5) b.r = lerp(b.r, .42, damp(6, dt));
+      if (b.age > L - .33 && !b.ending) { b.ending = true; sound.play('blue_end', { p: b.p, vol: 1.2 }); }
+      if (D.center.distanceTo(b.p) < 1.1) b.v.multiplyScalar(Math.exp(-9 * dt));
+      this.drag(b, TUNE.bluePull * pull, TUNE.blueReach);
+      if (beat) { parts.inflow(b.p, 1.4, 5.5, BLUE, 7, 19, .019); if (b.p.y < 3) parts.chips(b.p, 3.2, 3, 1, 0, b.p); if (Math.random() < .4) arcs.add(b.p, b.p.clone().addScaledVector(randDir(), rand(.5, 1.2)), BLUE, .016, .12, .35); }
+      if ((b.kick -= dt) < 0) { b.kick = .42; shocks.add('shell', b.p, BLUE, 3, .25, .42); if (b.p.y < 2.2) shocks.add('disc', b.p, BLUE, 4.6, .4, .5); }
+      if (pull >= this.snd.pull) { this.snd.pull = pull; this.snd.pp = b.p; }
+      if (b.age > L || Math.abs(b.p.x) > HALF + 12 || Math.abs(b.p.z) > HALF + 12) return this.implode(b);
+    } else if (b.state === 'max') { // pushed out: grows for as long as you keep circling
+      b.p.lerp(b.to, damp(3.4, dt)); const k = b.fed / TUNE.maxBlueFeed; big = .35 + k * .65; pull = smooth(0, .5, b.age);
+      if (circling) { b.fed = Math.min(TUNE.maxBlueFeed, b.fed + dt); b.idle = 0; this.both(.2 + k * .5, 20); } else b.idle += dt;
+      b.r = lerp(b.r, .3 + k * .62, damp(3, dt)); this.drag(b, TUNE.maxBluePull * (.45 + .55 * k) * pull, TUNE.maxBlueReach); Object.assign(this.snd, { max: .55 + k * .45, mp: b.p, mr: .85 + k * .3 });
+      this.out.lift = .4 + k * .6; this.out.flutter = 1; this.out.aura.set(.03, .14, .45).multiplyScalar(.4 + k * .6);
+      this.storm(b, k, dt);
+      if (beat && circling && Math.random() < .5) arcs.add(this.kin[Math.random() < .5 ? 0 : 1].palm, b.p, BLUE, .008 + k * .008, .1, .12);
+      if (b.fed >= TUNE.maxBlueFeed && !b.armed) { b.armed = true; b.wait = 0; sound.play('max_ready', { p: b.p, vol: 1.3, rate: .8 }); shocks.add('shell', b.p, WHITE, 5, .9, .4); shocks.add('flash', b.p, BLUE, 2, 5, .5); this.both(1, 300); this.say('max-blue-armed'); }
+      if (b.armed) { b.wait += dt; const s = b.wait > .45 && this.swipe(); if (s) { b.state = 'sweep'; b.age = 0; b.dir = s.dir; b.kick = 0; sound.play('max_sweep', { vol: 1.5 }); this.haptic(s.i, 1, 400); shocks.add('flash', b.p, BLUE, 2, 6, .35); shocks.add('ring', b.p, WHITE, .5, 5, .45, b.dir); this.say('max-blue-swiped'); } }
+      if (b.idle > (b.armed ? 9 : 3.5)) return this.implode(b, 1);
+    } else { // sweep: tears off where your hand pointed, then it is gone
+      big = 1; pull = 1; const v = _v.copy(b.dir).multiplyScalar(TUNE.maxBlueSpeed * smooth(0, .22, b.age)); b.p.addScaledVector(v, dt); if (b.p.y < b.r * .8) b.p.y = b.r * .8;
+      D.carry(b.p, v, 3.2, dt); this.drag(b, TUNE.maxBluePull, TUNE.maxBlueReach); this.storm(b, 1, dt); Object.assign(this.snd, { max: 1, mp: b.p, mr: 1.35 }); this.out.flutter = 1;
+      if (beat) { this.streaks(b.p, b.dir.clone().negate(), BLUE, 9, 6, 20, .5); if (b.p.y < 3) { parts.chips(b.p, 1.8, 9, 5, 3); parts.smoke(new V3(b.p.x, .2, b.p.z), .5, 1, DUST, 2, .7); } }
+      if ((b.kick2 = (b.kick2 || 0) - dt) < 0) { b.kick2 = .09; shocks.add('ring', b.p, BLUE, .8, 3, .4, b.dir); }
+      if (b.age > 1.15 || Math.max(Math.abs(b.p.x), Math.abs(b.p.z)) > HALF) return this.finishMax(b);
+    }
+    b.vis.set(b.p, b.r, 1 + big * .25, dt); addEnergy(b.p, BLUE, 1.6 + pull * 2.2 + big * 2.5, 2.5 + pull * 6 + big * 6, .4 + b.q * .8 + pull * 3 + big * 2.5);
+    this.out.flutter = Math.max(this.out.flutter, clamp(1 - b.p.distanceTo(origin) / 8) * (.35 + pull * .7));
   }
-  implode(b) {
-    const { parts, shocks, sound } = this.fx; b.on = false; b.caught = false; this.say('blue-ended');
-    shocks.add('shell', b.p, BLUE, 1.6, .05, .25); shocks.add('flash', b.p, BLUE, .6, 2, .4); shocks.add('shell', b.p, BLUE, .1, 2.6, .6);
-    parts.outflow(b.p, .1, BLUE, 80, 5, .013, .7); if (!b.ending) sound.play('blue_end', { p: b.p, from: .3 }); b.ending = false; b.vis.set(b.p, 0, 0, 0);
-    if (this.shock.t > 1.1) { this.shock = { t: 0, p: b.p.clone(), c: BLUE, power: .5 }; world.uS.value.set(b.p.x, 0, b.p.z, 0); }
+  drag(b, power, reach) {
+    const D = this.dummy, got = D.attract(b.p, power, reach, Math.max(.5, b.r * 1.7)); if (got <= 7) return; D.flash(BLUE, .18);
+    if (!b.caught) { b.caught = true; this.fx.sound.play('dummy_hit', { p: D.center, vol: .6, rate: .85 }); this.say('dummy-pulled'); }
+    if (this.beat && Math.random() < .35) this.fx.arcs.add(D.p[(Math.random() * 15) | 0], b.p, BLUE, .012, .1, .2);
+  }
+  storm(b, k, dt) { // the weather around a Maximum Blue
+    const { parts, arcs, shocks } = this.fx;
+    if (this.beat) { parts.inflow(b.p, 2.5, 9, BLUE, 8 + Math.floor(k * 7), 26, .024 + k * .012); parts.chips(b.p, 4 + k * 3, 4 + Math.floor(k * 4), 1.6, 0, b.p); for (let i = 0; i < 2; i++) if (Math.random() < .3 + k * .5) arcs.add(b.p, b.p.clone().addScaledVector(randDir(), b.r + rand(.6, 1.8 + k)), BLUE, .022 + k * .016, .13, .3); }
+    if ((b.kick -= dt) < 0) { b.kick = lerp(.42, .24, k); shocks.add('shell', b.p, BLUE, 4 + k * 3, b.r, .45); shocks.add('disc', b.p, BLUE, 6 + k * 4, .6, .55); }
+  }
+  pushOut(b, origin) {
+    const { parts, shocks, sound } = this.fx, L = HALF - 1; b.state = 'max'; b.age = 0; b.fed = 0; b.idle = 0; b.kick = .1; b.caught = false; this.circle.clear(); this.say('max-blue-pushed');
+    b.to = origin.clone().addScaledVector(this.flat, 6.5); b.to.set(clamp(b.to.x, -L, L), 1.9, clamp(b.to.z, -L, L)); sound.play('max_push', { p: b.p, vol: 1.3 }); this.both(1, 260);
+    shocks.add('flash', b.p, BLUE, .5, 2.2, .3); for (let i = 0; i < 3; i++) this.later(i * .07, () => shocks.add('ring', b.p, BLUE, .15, 1.6 + i * .5, .45, this.flat)); this.streaks(b.p, this.flat, BLUE, 60, 6, 20, .35); parts.chips(origin, 1.8, 40, 3, 4); this.boomRing(origin, BLUE, .6, 13);
+  }
+  finishMax(b) {
+    const { parts, arcs, shocks, sound } = this.fx, p = b.p.clone(), dir = b.dir; b.on = false; b.vis.set(p, 0, 0, 0); this.say('max-blue-gone');
+    shocks.add('shell', p, BLUE, 7, .1, .28); sound.play('max_end', { vol: 1.6 }); this.both(1, 350);
+    this.later(.2, () => { shocks.add('flash', p, BLUE, 2, 8, .45); shocks.add('shell', p, BLUE, .3, 9, .8); shocks.add('shell', p, WHITE, .2, 4, .4); shocks.add('disc', p, BLUE, .5, 13, 1); parts.outflow(p, .3, BLUE, 260, 17, .03, .9); parts.chips(p, 3.5, 110, 8, 6); parts.smoke(p, .8, 14, DUST, 7, 1.2); for (let i = 0; i < 12; i++) arcs.add(p, p.clone().addScaledVector(randDir(), rand(1.5, 4)), BLUE, .035, .28, .28);
+      this.boomRing(p, BLUE, 1.5, 19); if (this.dummy.center.distanceTo(p) < 6) { this.dummy.launch(dir.clone().add(new V3(0, .3, 0)).normalize(), 32); this.dummy.flash(BLUE, 1); } });
+  }
+  implode(b, big = 0) {
+    const { parts, shocks, sound } = this.fx; b.on = false; b.caught = false; this.say('blue-ended'); const m = 1 + big;
+    shocks.add('shell', b.p, BLUE, 1.6 * m, .05, .25); shocks.add('flash', b.p, BLUE, .6, 2.6 * m, .4); shocks.add('shell', b.p, BLUE, .1, 3.4 * m, .6);
+    parts.outflow(b.p, .1, BLUE, 110, 6 * m, .015, .7); if (!b.ending) sound.play('blue_end', { p: b.p, from: .3, vol: 1.2 }); b.ending = false; b.vis.set(b.p, 0, 0, 0);
+    if (this.shock.t > 1.1) this.boomRing(b.p, BLUE, .5, 15);
+  }
+  boomRing(p, c, power, v) { this.shock = { t: 0, p: p.clone(), c, power, v }; world.uS.value.set(p.x, 0, p.z, 0); }
+
+  // ---- Reversal Red, then Maximum Output Red in an open palm ------------------------------------------
+  red(dt, h, i, pr, origin) {
+    const { parts, arcs, shocks, sound } = this.fx, r = this.reds[i], A = this.avatar, K = this.kin[i];
+    const hush = () => { if (r.snd) { r.snd.stop(); r.snd = null; sound.play('red_fizzle', { p: r.p, vol: .7 }); } r.said = false; };
+    // Right after a Red, a palm held out in front of you starts the big one.
+    r.win = Math.max(0, r.win - dt); const facing = K.out.dot(this.fwd);
+    if (!r.max && r.win > 0 && h.raw === 'open' && facing > .4) { r.max = true; r.mt = 0; r.lost = 0; r.win = 0; r.t = 0; r.spent = false; r.snd = sound.play('maxred_charge', { p: K.palm, vol: 1.2, rate: 2 / TUNE.maxRedCharge }); shocks.add('shell', K.palm, RED, 1.2, .05, .3); this.say('max-red-charging'); }
+    let k, max = false, aim;
+    if (r.max) {
+      if (h.raw !== 'open' || facing < .1) r.lost += dt; else r.lost = 0;
+      if (r.lost > .3) { r.max = false; hush(); parts.outflow(r.p, .05, RED, 50, 2, .01, .5); this.say('max-red-cancelled'); r.vis.set(r.p, 0, 0, dt); return; }
+      max = true; r.mt += dt; k = clamp(r.mt / TUNE.maxRedCharge); aim = K.out.clone().lerp(this.fwd, .3).normalize(); r.p.copy(A.palm[i]).addScaledVector(K.out, .07 + k * .07);
+    } else {
+      const on = h.pose === 'two' && pr < .3;
+      if (!on) { hush(); if (r.t > TUNE.redWait + .2 && !r.spent) { parts.outflow(r.p, .02, RED, 24, 1.2, .007, .4); this.say('red-cancelled'); } r.t = 0; r.spent = h.pose === 'two' && r.spent; r.vis.set(r.p, 0, 0, dt); return; }
+      if (r.spent) { r.vis.set(r.p, 0, 0, dt); return; }
+      r.t += dt; aim = A.fdir[i].clone(); r.p.copy(A.tip[i]).addScaledVector(aim, .03);
+      k = clamp((r.t - TUNE.redWait) / TUNE.redCharge); if (k <= 0) { r.vis.set(r.p, 0, 0, dt); return; }
+      if (!r.said) { r.said = true; r.snd = sound.play('red_charge', { p: r.p, vol: .95, rate: 2.4 / TUNE.redCharge }); this.say('red-glowing'); }
+    }
+    const m = max ? 2 : 1; h.charge = Math.min(1, k * (max ? 1.2 : 1)); if (r.snd) r.snd.move(r.p); const end = k > .85 ? (k - .85) / .15 : 0;
+    r.vis.set(r.p, (max ? .022 + k * .085 : .008 + k * .05) - end * .022 * m, .5 + k * .8 + end * .6, dt); addEnergy(r.p, RED, (.5 + k * 2.4) * m, (1.6 + k * 3.5) * (max ? 1.5 : 1), -k * 2.4 * m);
+    this.out.lift = Math.max(this.out.lift, k * (max ? 1.3 : 1)); this.out.flutter = Math.max(this.out.flutter, k); this.out.aura.x += .4 * k * m; this.out.aura.y += .03 * k;
+    if (this.beat) {
+      parts.outflow(r.p, .015 * m, RED, (1 + Math.floor(k * 5)) * m, (1 + k * 3) * m, .004 + k * .005 * m, .45); if (Math.random() < k * .5 * m) arcs.add(r.p, r.p.clone().addScaledVector(randDir(), (.08 + k * .22) * m), RED, .004 * m, .08, .35);
+      if (k > .35 && Math.random() < .5 * m) parts.chips(origin, 1.8 * m, m, 1.4 * k * m + .4, .8 * m); if (max) parts.inflow(r.p, .3, 1.4, RED, 3, 12, .006);
+    }
+    r.pulse = (r.pulse || 0) - dt; if (r.pulse < 0) { r.pulse = lerp(.42, .13, k); shocks.add('shell', r.p, RED, .03, (.18 + k * .6) * (max ? 1.6 : 1), .4); if (max) shocks.add('disc', origin, RED, .3, 2 + k * 3, .45); }
+    this.haptic(i, .15 + k * .7, 20); if (max) this.haptic(1 - i, k * .4, 20); if (!this.hold) this.dummy.attract(r.p, -k * 5 * m, 2.6 * m);
+    for (const b of this.blues) if (b.on && b.state !== 'held') { const d = b.p.clone().sub(r.p), l = d.length(); if (l < 2.5) b.v.addScaledVector(d.divideScalar(l + .01), k * 9 * m * dt * (1 - l / 2.5)); }
+    if (k < 1) return;
+    if (r.snd) { r.snd.stop(.03); r.snd = null; } r.vis.set(r.p, 0, 0, dt); r.t = 0; r.said = false; r.spent = !max; r.max = false; r.win = max ? 0 : TUNE.maxRedWindow;
+    this.explode(r.p.clone().addScaledVector(aim, .5 * m), aim, max ? TUNE.maxRedTimes : 1); this.both(1, 260 * m);
+  }
+
+  explode(p, aim, m = 1) {
+    const { parts, arcs, shocks, sound } = this.fx, big = m > 1, s = big ? 1.7 : 1.15; this.say(big ? 'max-red-burst' : 'red-burst');
+    shocks.add('flash', p, RED, 1, 3.4 * s, .3); shocks.add('shell', p, RED, .1, 3.4 * s, .55); shocks.add('shell', p, HOT, .1, 1.7 * s, .28); shocks.add('shell', p, RED, .2, 7.5 * s, .95); shocks.add('disc', p, RED, .3, 10 * s, .9);
+    parts.outflow(p, .1, RED, 170 * s, 14 * s, .022 * s, .75); parts.outflow(p, .05, WHITE, 40, 7, .012, .5);
+    for (let i = 0; i < 70 * m; i++) parts.add({ p, v: randDir().lerp(aim, big ? .7 : .45).multiplyScalar(rand(9, 24) * s), c: RED, s: rand(.012, .03) * s, life: rand(.35, .9), drag: 1.8, st: .06 });
+    for (let i = 0; i < 40; i++) parts.add({ p: p.clone().addScaledVector(randDir(), rand(.3, 2) * s), v: randDir().multiplyScalar(.5).add(_up), c: RED, s: rand(.006, .013), life: rand(1.2, 2.8), drag: .6, g: -.35, st: .02 });
+    parts.smoke(p, .3, 14, new THREE.Color(.55, .06, .07), 5 * s, .8 * s); parts.chips(p, 2.4 * s, 90, 5.5 * s, 5 * s);
+    for (let i = 0; i < 12; i++) arcs.add(p, p.clone().addScaledVector(randDir(), rand(.8, 2.6) * s), RED, .022 * s, .22, .28);
+    if (big) for (let i = 1; i <= 5; i++) this.later(i * .055, () => { const q = p.clone().addScaledVector(aim, i * 2.3); shocks.add('ring', q, RED, .4, 2.4 + i * .5, .5, aim); this.streaks(q, aim, RED, 26, 12, 34, .35); if (q.y < 3.5) { parts.chips(q, 1.6, 26, 7, 4); parts.smoke(new V3(q.x, .3, q.z), .5, 3, DUST, 4, .9); } arcs.add(p, q, HOT, .05, .22, .12); });
+    sound.play(big ? 'maxred_burst' : 'red_burst', { vol: big ? 1.9 : 1.5 }); this.boomRing(p, RED, big ? 1.8 : 1.1, big ? 21 : 16);
+    const reach = TUNE.redReach * (big ? 1.4 : 1), J = this.dummy.blast(p, TUNE.redPower * m, reach, aim); if (J > 0) { this.dummy.flash(RED, 1); sound.play('dummy_hit', { p: this.dummy.center }); this.say('dummy-blasted'); }
+    for (const b of this.blues) if (b.on && b.state !== 'held') { const d = b.p.clone().sub(p), l = d.length(); if (l < reach) { b.v.addScaledVector(d.divideScalar(l + .01).lerp(aim, .3), 24 * m * (1 - l / reach)); arcs.add(p, b.p, WHITE, .02, .25, .15); shocks.add('shell', b.p, BLUE, .1, 1, .4); sound.play('clash', { p: b.p, vol: .9, gap: .2 }); if (b.state !== 'fly') { b.state = 'fly'; b.age = 0; b.ready = false; b.ending = false; } this.say('blue-repelled'); } }
   }
 }
-const _up = new V3(0, .5, 0);
+const _up = new V3(0, .5, 0), _v = new V3();

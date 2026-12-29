@@ -99,7 +99,8 @@ export class Arcs {
 
 // ---- the energy sphere shared by Blue (spin inward) and Red (burst outward) --------------------
 const sphere = new THREE.SphereGeometry(1, 40, 28), quad = new THREE.PlaneGeometry(2, 2), ring = new THREE.RingGeometry(.02, 1, 72, 1);
-const BB = `varying vec2 vQ; void main(){ vQ=position.xy; vec4 c=modelViewMatrix*vec4(0.,0.,0.,1.); float s=length(modelMatrix[0].xyz); c.xy+=position.xy*s; gl_Position=projectionMatrix*c; }`;
+// vG fades a glow out as it nears the ground, so it never shows a cut line
+const BB = `varying vec2 vQ; varying float vG; void main(){ vQ=position.xy; vec4 c=modelViewMatrix*vec4(0.,0.,0.,1.); float s=length(modelMatrix[0].xyz); c.xy+=position.xy*s; vG=((transpose(mat3(viewMatrix))*(c.xyz-viewMatrix[3].xyz)).y-.05)/(.25+s*.3); gl_Position=projectionMatrix*c; }`;
 export class Orb3D {
   constructor(scene, color, dir) {
     this.g = new THREE.Group(); this.g.visible = false; scene.add(this.g);
@@ -107,10 +108,10 @@ export class Orb3D {
     const add = (geo, scale, order, mat) => { if (mat.blending) mat.fragmentShader = glow(mat.fragmentShader); const m = new THREE.Mesh(geo, new THREE.ShaderMaterial({ transparent: true, depthWrite: false, ...mat, uniforms: u })); m.scale.setScalar(scale); m.renderOrder = order; m.frustumCulled = false; this.g.add(m); return m; };
     const SV = `varying vec3 vO,vN,vV; void main(){ vO=position; vec4 v=modelViewMatrix*vec4(position,1.); vN=normalize(normalMatrix*normal); vV=normalize(-v.xyz); gl_Position=projectionMatrix*v; }`;
     // space darkens around it
-    add(quad, 3.6, 9, { vertexShader: BB, fragmentShader: `varying vec2 vQ; uniform float uPow; uniform vec3 uC; void main(){ float r=length(vQ); float a=smoothstep(1.,.15,r); gl_FragColor=vec4(uC*.03,a*a*.55*min(uPow,1.)); }` });
+    add(quad, 3.6, 9, { vertexShader: BB, fragmentShader: `varying vec2 vQ; varying float vG; uniform float uPow; uniform vec3 uC; void main(){ float r=length(vQ); float a=smoothstep(1.,.15,r); gl_FragColor=vec4(uC*.03,a*a*.55*min(uPow,1.)*clamp(vG,0.,1.)); }` });
     // halo with rays
-    add(quad, 6.5, 12, { ...ADD, vertexShader: BB, fragmentShader: `varying vec2 vQ; uniform float uTime,uPow,uDir; uniform vec3 uC; void main(){ float r=length(vQ),t=atan(vQ.y,vQ.x);
-      float ray=.75+.25*sin(t*7.+uTime*3.*uDir)*sin(t*13.-uTime*5.); float g=exp(-r*5.2)*1.5+exp(-r*2.6)*.35*ray; g*=smoothstep(1.,.55,r);
+    add(quad, 6.5, 12, { ...ADD, vertexShader: BB, fragmentShader: `varying vec2 vQ; varying float vG; uniform float uTime,uPow,uDir; uniform vec3 uC; void main(){ float r=length(vQ),t=atan(vQ.y,vQ.x);
+      float ray=.75+.25*sin(t*7.+uTime*3.*uDir)*sin(t*13.-uTime*5.); float g=exp(-r*5.2)*1.5+exp(-r*2.6)*.35*ray; g*=smoothstep(1.,.55,r)*clamp(vG,0.,1.);
       gl_FragColor=vec4(uC*g*uPow+vec3(1.)*exp(-r*14.)*uPow*.7,1.); }` });
     // spiral arms: Blue winds in, Red flings out
     this.disks = [0, 1, 2].map((i) => { const d = add(quad, 2.5 - i * .3, 13, { ...ADD, side: THREE.DoubleSide,
@@ -138,26 +139,27 @@ export class Orb3D {
 // ---- expanding shells, ground rings, flashes ----------------------------------------------------
 export class Shocks {
   constructor(scene) {
-    this.pool = Array.from({ length: 9 }, () => { const u = { uC: { value: new THREE.Color() }, uK: { value: 0 }, uTime: world.uTime };
+    this.pool = Array.from({ length: 18 }, () => { const u = { uC: { value: new THREE.Color() }, uK: { value: 0 }, uTime: world.uTime };
       const mk = (geo, v, f, o = {}) => { const m = new THREE.Mesh(geo, new THREE.ShaderMaterial({ ...ADD, side: THREE.DoubleSide, uniforms: u, vertexShader: v, fragmentShader: glow(f), ...o })); m.visible = false; m.frustumCulled = false; m.renderOrder = 18; scene.add(m); return m; };
       return { t: 9, life: 1, u,
         shell: mk(sphere, `varying vec3 vN,vV,vO; void main(){ vO=position; vec4 v=modelViewMatrix*vec4(position,1.); vN=normalize(normalMatrix*normal); vV=normalize(-v.xyz); gl_Position=projectionMatrix*v; }`,
           `varying vec3 vN,vV,vO; uniform vec3 uC; uniform float uK,uTime; ${NOISE_GLSL} void main(){ float f=1.-abs(dot(vN,vV)); float n=n3(vO*6.+uTime*3.); float a=(pow(f,3.5)*1.3+pow(f,1.5)*.25*smoothstep(.4,.7,n))*(1.-uK)*(1.-uK); gl_FragColor=vec4(uC*a+vec3(1.)*pow(f,14.)*(1.-uK)*.6,1.); }`),
         disc: mk(ring, `varying vec2 vQ; void main(){ vQ=position.xy; gl_Position=projectionMatrix*modelViewMatrix*vec4(position,1.); }`,
           `varying vec2 vQ; uniform vec3 uC; uniform float uK,uTime; ${NOISE_GLSL} void main(){ float r=length(vQ),t=atan(vQ.y,vQ.x); float n=n3(vec3(cos(t)*5.,sin(t)*5.,r*4.-uTime*3.)); float a=smoothstep(.45,.92,r+n*.12)*smoothstep(1.,.93,r)*(1.-uK)*(.15+n*.75); gl_FragColor=vec4(uC*a+vec3(1.)*pow(a,5.)*.3,1.); }`),
-        flash: mk(quad, BB, `varying vec2 vQ; uniform vec3 uC; uniform float uK; void main(){ float r=length(vQ),t=atan(vQ.y,vQ.x); float s=pow(abs(sin(t*5.+1.)),14.)*.5+pow(abs(sin(t*3.)),22.)*.6; float g=exp(-r*6.)*2.+s*exp(-r*3.2)*.9; g*=smoothstep(1.,.5,r)*(1.-uK)*(1.-uK); gl_FragColor=vec4(uC*g+vec3(1.)*g*g*.16,1.); }`, { depthTest: true }) }; });
+        flash: mk(quad, BB, `varying vec2 vQ; varying float vG; uniform vec3 uC; uniform float uK; void main(){ float r=length(vQ),t=atan(vQ.y,vQ.x); float s=pow(abs(sin(t*5.+1.)),14.)*.5+pow(abs(sin(t*3.)),22.)*.6; float g=exp(-r*6.)*2.+s*exp(-r*3.2)*.9; g*=smoothstep(1.,.5,r)*(1.-uK)*(1.-uK)*clamp(vG,0.,1.); gl_FragColor=vec4(uC*g+vec3(1.)*g*g*.16,1.); }`, { depthTest: true }) }; });
     this.i = 0;
   }
-  // kind: 'shell' | 'disc' | 'flash'. Grows from r0 to r1 (r1 < r0 collapses inward).
-  add(kind, pos, color, r0, r1, life) {
+  // kind: 'shell' | 'disc' (on the ground) | 'ring' (faces dir) | 'flash'. Grows from r0 to r1 (r1 < r0 collapses inward).
+  add(kind, pos, color, r0, r1, life, dir) {
     const s = this.pool[this.i = (this.i + 1) % this.pool.length]; for (const k of ['shell', 'disc', 'flash']) s[k].visible = false;
-    s.m = s[kind]; s.m.visible = true; s.m.position.copy(pos); s.t = 0; s.life = life; s.r0 = r0; s.r1 = r1; s.u.uC.value.copy(color); if (kind === 'disc') { s.m.position.y = .13; s.m.rotation.x = -Math.PI / 2; } return s;
+    s.m = s[kind === 'ring' ? 'disc' : kind]; s.m.visible = true; s.m.position.copy(pos); s.t = 0; s.life = life; s.r0 = r0; s.r1 = r1; s.u.uC.value.copy(color); if (kind === 'disc') { s.m.position.y = .13; s.m.rotation.set(-Math.PI / 2, 0, 0); } else if (kind === 'ring') s.m.quaternion.setFromUnitVectors(_a.set(0, 0, 1), dir); return s;
   }
   update(dt) { for (const s of this.pool) { if (!s.m || !s.m.visible) continue; s.t += dt; const k = s.t / s.life; if (k >= 1) { s.m.visible = false; continue; } s.u.uK.value = k; s.m.scale.setScalar(s.r0 + (s.r1 - s.r0) * (s.r1 > s.r0 ? 1 - (1 - k) ** 2.6 : k * k)); } }
 }
 
 // ---- sound: files made by make_sfx.py, placed where they happen --------------------------------------
-const ONE = ['blue_form', 'blue_grab', 'blue_throw', 'blue_end', 'red_charge', 'red_burst', 'red_fizzle', 'clash', 'dummy_hit', 'dummy_land'], LOOPS = ['blue_gather', 'blue_pull'];
+const ONE = ['blue_form', 'blue_grab', 'blue_throw', 'blue_end', 'red_charge', 'red_burst', 'red_fizzle', 'clash', 'dummy_hit', 'dummy_land',
+  'punch_wind', 'dummy_grab', 'palm_hit', 'palm_launch', 'max_ready', 'max_push', 'max_sweep', 'max_end', 'maxred_charge', 'maxred_burst'], LOOPS = ['blue_gather', 'blue_pull', 'max_blue'];
 export class Sound {
   constructor() {
     this.buf = {}; this.loops = {}; this.last = {}; this.log = [];
