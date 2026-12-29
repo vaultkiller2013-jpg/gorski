@@ -7,6 +7,7 @@ import { Particles, Arcs, Shocks, Sound, Shade, RED } from './vfx.js';
 import { Powers, TUNE } from './powers.js';
 import { Hud } from './hud.js';
 import { Gore } from './gore.js';
+import { Domain } from './domain.js';
 
 const $ = (id) => document.getElementById(id);
 const renderer = new THREE.WebGLRenderer({ antialias: true, stencil: true, powerPreference: 'high-performance' });
@@ -17,7 +18,7 @@ const scene = new THREE.Scene(), camera = new THREE.PerspectiveCamera(55, innerW
 const rig = new THREE.Group(); scene.add(rig); rig.position.set(0, 0, 4.2);
 addEventListener('resize', () => { if (renderer.xr.isPresenting) return; camera.aspect = innerWidth / innerHeight; camera.updateProjectionMatrix(); renderer.setSize(innerWidth, innerHeight); });
 
-const land = buildWorld(scene); land.blobs[2].set(0, 0, 1, 0); buildSign(scene);
+const land = buildWorld(scene); land.blobs[2].set(0, 0, 1, 0); const sign = buildSign(scene);
 const fx = { parts: new Particles(scene), arcs: new Arcs(scene), shocks: new Shocks(scene), sound: new Sound(), shade: new Shade(scene), freeze: 0 };
 const dummy = new Dummy(scene, new V3(0, 0, -.8));
 dummy.onLand = (p, v) => { if (v > 4) { fx.parts.smoke(p, .1, 2, new THREE.Color(.6, .53, .4), 1.2, .3); fx.parts.chips(p, .3, 4, 2, 1.2); fx.sound.play('dummy_land', { p, vol: clamp(v / 12, .2, .9), rate: .85 + Math.random() * .35, gap: .09 }); } };
@@ -73,7 +74,7 @@ const _v = new V3(), _w = new V3(), _x = new V3(), _s = new V3(), _q = new Q4(),
 const sim = { act: null, t: 0, keep: 'open', yaw: 0, orbit: { a: .62, e: .16, d: 4.1 }, keys: {}, look: new V3(0, 1.3, 2.6) };
 const aimQ = (f, t) => { // grip orientation from finger and thumb directions: fingers = -Y, thumb = -Z
   const y = f.clone().normalize().negate(), z = t.clone().addScaledVector(y, -t.dot(y)).normalize().negate(), x = new V3().crossVectors(y, z); return new Q4().setFromRotationMatrix(new THREE.Matrix4().makeBasis(x, y, z)); };
-const SIDE = { over: (s) => [[s * (sim.job[2] || 0), 1.62 - (sim.lower || 0) * .5, -.62], [0, -.1, -1], [s * -1, .3, 0]], pray: (s) => [[s * .045, 1.30, -.34], [0, 1, -.25], [0, .25, 1]], swipeF: (s) => [[s * .12, 1.55, -.74], [s * .1, .3, -1], [s * -1, .1, 0]], palmUp: (s) => [[s * .15, 1.52, -.60], [0, 1, .12], [s * -1, 0, 0]], palmOut: (s) => [[s * .15, 1.40, -.64], [0, 1, -.15], [s * -1, 0, 0]], pushIn: (s) => [[s * .14, 1.28, -.26], [0, 1, -.2], [s * -1, 0, 0]], palmBack: (s) => [[s * .24, 1.30, -.10], [0, 1, -.15], [s * -1, 0, 0]], gripAt: (s) => [[s * .16, 1.44, -.46], [0, .3, -1], [s * -.6, .8, 0]], guard: (s) => [[s * .17, 1.36, -.20], [0, .1, -1], [s * -.3, 1, 0]], jab: (s) => [[s * .05, 1.42, -.70], [0, 0, -1], [s * -.9, .4, 0]], swipeA: (s) => [[s * -.24, 1.45, -.46], [0, .5, -1], [s * -1, .1, 0]], swipeB: (s) => [[s * .62, 1.5, -.36], [s * .5, .4, -1], [s * -1, .1, 0]], rest: (s) => [[s * .30, .86, -.10], [s * .05, -1, -.12], [s * -.1, 0, -1]], show: (s) => [[s * .24, 1.38, -.42], [0, .92, -.4], [s * -1, .1, 0]], aim: (s) => [[s * .16, 1.42, -.52], [s * -.05, .22, -1], [0, 1, .2]], cupL: (s) => [[s * .17, 1.25, -.40], [s * -.25, .1, -1], [0, 1, 0]], wind: (s) => [[s * .34, 1.52, .02], [s * .1, .9, -.2], [s * -1, .2, 0]], thrown: (s) => [[s * .12, 1.42, -.68], [0, .05, -1], [s * -.6, .8, 0]] };
+const SIDE = { sign: (s) => [[s * .10, 1.38, -.36], [0, 1, -.12], [s * -.25, .1, 1]], over: (s) => [[s * (sim.job[2] || 0), 1.62 - (sim.lower || 0) * .5, -.62], [0, -.1, -1], [s * -1, .3, 0]], pray: (s) => [[s * .045, 1.30, -.34], [0, 1, -.25], [0, .25, 1]], swipeF: (s) => [[s * .12, 1.55, -.74], [s * .1, .3, -1], [s * -1, .1, 0]], palmUp: (s) => [[s * .15, 1.52, -.60], [0, 1, .12], [s * -1, 0, 0]], palmOut: (s) => [[s * .15, 1.40, -.64], [0, 1, -.15], [s * -1, 0, 0]], pushIn: (s) => [[s * .14, 1.28, -.26], [0, 1, -.2], [s * -1, 0, 0]], palmBack: (s) => [[s * .24, 1.30, -.10], [0, 1, -.15], [s * -1, 0, 0]], gripAt: (s) => [[s * .16, 1.44, -.46], [0, .3, -1], [s * -.6, .8, 0]], guard: (s) => [[s * .17, 1.36, -.20], [0, .1, -1], [s * -.3, 1, 0]], jab: (s) => [[s * .05, 1.42, -.70], [0, 0, -1], [s * -.9, .4, 0]], swipeA: (s) => [[s * -.24, 1.45, -.46], [0, .5, -1], [s * -1, .1, 0]], swipeB: (s) => [[s * .62, 1.5, -.36], [s * .5, .4, -1], [s * -1, .1, 0]], rest: (s) => [[s * .30, .86, -.10], [s * .05, -1, -.12], [s * -.1, 0, -1]], show: (s) => [[s * .24, 1.38, -.42], [0, .92, -.4], [s * -1, .1, 0]], aim: (s) => [[s * .16, 1.42, -.52], [s * -.05, .22, -1], [0, 1, .2]], cupL: (s) => [[s * .17, 1.25, -.40], [s * -.25, .1, -1], [0, 1, 0]], wind: (s) => [[s * .34, 1.52, .02], [s * .1, .9, -.2], [s * -1, .2, 0]], thrown: (s) => [[s * .12, 1.42, -.68], [0, .05, -1], [s * -.6, .8, 0]] };
 function simulate(dt) {
   const t = sim.t += dt, k = sim.keys; const mv = new V3((k.d ? 1 : 0) - (k.a ? 1 : 0), 0, (k.s ? 1 : 0) - (k.w ? 1 : 0));
   if (mv.lengthSq()) { mv.normalize().applyAxisAngle(_up, sim.orbit.a); rig.position.addScaledVector(mv, 2.6 * dt); const L = HALF - .5; rig.position.x = clamp(rig.position.x, -L, L); rig.position.z = clamp(rig.position.z, -L, L); }
@@ -117,6 +118,7 @@ function simulate(dt) {
     else if (!n('palm-launch')) { sim.phase = 'hit'; goal[0] = 'palmOut'; reach[0] = dummy.p[4 - 1]; if (dummy.pin) reach[0] = null; if (dummy.pin) goal[0] = 'gripAt'; btn[0] = u > .45 ? [1, 0] : [0, 0]; goal[1] = 'palmBack'; if (u > .8) { const w = (u - .8) % .75; if (w > .4) { reach[1] = dummy.p[15]; goal[1] = 'palmOut'; speed = 16; } } if (u > 6) sim.act = null; }
     else { goal[1] = 'palmOut'; sim.end ??= t; if (t - sim.end > .8) sim.act = null; }
   } else if (sim.keep !== 'open') { goal[0] = goal[1] = 'show'; btn[0] = btn[1] = { point: [1, 0], two: [0, 1], fist: [1, 1] }[sim.keep]; }
+  if (!sim.act && powers.domain.casting) goal[1] = 'sign';
   pose.hands.forEach((h, i) => {
     const s = i ? 1 : -1, [p, f, th] = SIDE[goal[i]](s); _v.set(...p);
     if (circ) { const a = t * 9.5 + (i ? 0 : Math.PI); _v.set(Math.cos(a) * .13 * circ + s * .13 * (1 - circ), 1.25 + Math.sin(a) * .13 * circ, -.42 + s * .02); }
@@ -148,7 +150,7 @@ function present(on) {
   avatar.showHead(!on); document.body.classList.toggle('xr', on);
   if (on) { rig.add(camera); rig.rotation.set(0, 0, 0); rig.position.set(0, 0, 4.2); camera.position.set(0, 0, 0); camera.quaternion.identity(); fitT = 0; fitMax = 0; }
   else { scene.add(camera); avatar.fit(1.735); camera.fov = 55; camera.aspect = innerWidth / innerHeight; camera.updateProjectionMatrix(); renderer.setSize(innerWidth, innerHeight); }
-  dummy.reset(); gore.whole(); if (powers.ce) powers.setCE(false);
+  dummy.reset(); gore.whole(); powers.domain.stop(); if (powers.ce) powers.setCE(false);
 }
 let session = null;
 async function enterVR() {
@@ -163,7 +165,7 @@ async function setupXR() {
   const b = $('vr'), ok = navigator.xr && await navigator.xr.isSessionSupported('immersive-vr').catch(() => false);
   if (ok) { b.disabled = false; b.onclick = enterVR; } else { b.textContent = 'No headset here'; $('note').textContent = 'Open this page in your headset’s browser to play in VR. You can try the powers here first.'; }
 }
-function act(n) { fx.sound.start(); if (n === 'energy') { powers.setCE(!powers.ce); return; } if (n === 'heal') { if (!powers.ce) powers.setCE(true); gore.arms.forEach((A) => gore.regrow(A)); return; } if (n === 'saw' && !sim.act) { const k = (sim.nth = (sim.nth || 0) + 1) % 3; sim.job = [[1, .55, .17], [0, .14, .19], [1, -.04, .2]][(k + 2) % 3]; if (gore.arms[sim.job[0]].cut) sim.job[0] = 1 - sim.job[0]; sim.lower = 0; } if (!['point', 'two', 'fist'].includes(n)) { if (sim.act) return; sim.keep = 'open'; sim.act = n; sim.t = 0; sim.mark = 0; sim.phase = null; sim.end = undefined; sim.from = powers.clock + .001; if (n !== 'palm' && n !== 'saw') powers.setCE(true); } else sim.keep = sim.keep === n ? 'open' : n; document.querySelectorAll('[data-act]').forEach((b) => b.blur()); }
+function act(n) { fx.sound.start(); if (n === 'energy') { powers.setCE(!powers.ce); return; } if (n === 'void') { if (sim.act) return; powers.setCE(true); powers.domain.press(pose.hands); return; } if (n === 'heal') { if (!powers.ce) powers.setCE(true); gore.arms.forEach((A) => gore.regrow(A)); return; } if (n === 'saw' && !sim.act) { const k = (sim.nth = (sim.nth || 0) + 1) % 3; sim.job = [[1, .55, .17], [0, .14, .19], [1, -.04, .2]][(k + 2) % 3]; if (gore.arms[sim.job[0]].cut) sim.job[0] = 1 - sim.job[0]; sim.lower = 0; } if (!['point', 'two', 'fist'].includes(n)) { if (sim.act) return; sim.keep = 'open'; sim.act = n; sim.t = 0; sim.mark = 0; sim.phase = null; sim.end = undefined; sim.from = powers.clock + .001; if (n !== 'palm' && n !== 'saw') powers.setCE(true); } else sim.keep = sim.keep === n ? 'open' : n; document.querySelectorAll('[data-act]').forEach((b) => b.blur()); }
 document.querySelectorAll('[data-act]').forEach((b) => b.addEventListener('click', () => act(b.dataset.act)));
 addEventListener('keydown', (e) => { const k = e.key.toLowerCase(); sim.keys[k] = true; if (!e.repeat && { q: 1, e: 1 }[k]) act(k === 'q' ? 'blue' : 'red'); }); addEventListener('keyup', (e) => { sim.keys[e.key.toLowerCase()] = false; });
 const el = renderer.domElement, ptr = new Map(); let pinch = 0;
@@ -176,7 +178,7 @@ el.addEventListener('wheel', (e) => { e.preventDefault(); sim.orbit.d = clamp(si
 Avatar.load(scene).then((a) => {
   avatar = a; powers = new Powers(scene, fx, dummy, avatar, land, hud);
   powers.haptic = (i, v, ms) => { const g = src[i]?.gamepad, h = g?.hapticActuators?.[0]; try { if (h?.pulse) h.pulse(clamp(v), ms); } catch { /* optional */ } };
-  gore = new Gore(scene, avatar, fx, powers.haptic, (t) => hud.hint(t)); land.saw = gore;
+  gore = new Gore(scene, avatar, fx, powers.haptic, (t) => hud.hint(t)); powers.domain = new Domain(scene, powers, [land.out, sign, avatar.mirrorG, gore.sawG, ...gore.splats.map((s) => s.m)]);
   scene.add(camera); pose.hands.forEach((h, i) => h.local.set(i ? .3 : -.3, .9, -.1)); $('load').remove(); renderer.setAnimationLoop(frame); setupXR();
   let clock = 0; window.game = { step: (n = 1, dt = 1 / 60) => { renderer.setAnimationLoop(null); while (n--) { clock ||= last; clock += dt * 1000; frame(clock); } }, avatar, powers, gore, dummy, pose, rig, sim, camera, renderer, scene, fx, act, enterVR, TUNE, RED };
 }).catch((e) => { console.error(e); $('load').textContent = 'The game files did not load. Refresh the page to try again.'; });

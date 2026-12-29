@@ -35,7 +35,7 @@ void main(){ vA=vec2(arm,skinp); vP=position;
 }`;
 const LOOSE = `uniform float uMirrorX; attribute float arm,skinp; varying vec2 vUv; varying vec3 vN,vW,vP; varying vec2 vA; void main(){ vA=vec2(arm,skinp); vP=position; vUv=uv; vN=mat3(modelMatrix)*normal; vec3 w=(modelMatrix*vec4(position,1.)).xyz; vW=w; if(uMirrorX>-90.) w.x=2.*uMirrorX-w.x; gl_Position=projectionMatrix*viewMatrix*vec4(w,1.); }`;
 const FRAG = /* glsl */`
-uniform sampler2D map,shade; uniform vec3 uSun,uCam,uAura; uniform float uMirrorX,uKeep; uniform vec4 uArm[2]; varying vec2 vUv; varying vec3 vN,vW,vP; varying vec2 vA; ${GLOW_GLSL} ${NOISE_GLSL}
+uniform sampler2D map,shade; uniform vec3 uSun,uCam,uAura; uniform float uMirrorX,uKeep; uniform vec4 uArm[2],uVoid; varying vec2 vUv; varying vec3 vN,vW,vP; varying vec2 vA; ${GLOW_GLSL} ${NOISE_GLSL}
 void main(){
   // arms can be missing past a point: uArm = skin edge, cloth edge, glow of regrowth, on + bloodstain
   float ta=abs(vA.x),grow=0.,wet=0.;
@@ -46,7 +46,7 @@ void main(){
   float l=smoothstep(.02,.12,dot(n,uSun));
   vec3 c=mix(texture2D(shade,vUv).rgb*vec3(.86,.9,1.05),texture2D(map,vUv).rgb,l);
   if(wet>.01) c=mix(c,vec3(.30,.004,.012)*(.6+.4*l),smoothstep(.3,.5,wet+(n3(vP*70.)-.5)*.5));
-  float rim=pow(1.-max(dot(n,v),0.),3.);
+  float rim=pow(1.-max(dot(n,v),0.),3.); float vd=uVoid.w*step(length(vW.xz-uVoid.xy),uVoid.z); c*=mix(vec3(1.),vec3(.62,.66,1.),vd); c+=vec3(.45,.6,1.)*rim*vd*.55;
   c+=vec3(.55,.7,.9)*rim*.16*(.4+l);
   vec3 e=energyLight(vW,n); c+=(c*1.6+.09)*e+e*rim*.5+uAura*rim+(vec3(.12,.5,1.)*1.5+vec3(.7)*grow)*grow;
   gl_FragColor=vec4(c,1.);
@@ -79,6 +79,7 @@ function softNormals(g) {
 const POSES = {
   open:  { t: [.05, .1], f: [[.22, .30, .05], [.28, .34, 0], [.34, .40, -.04], [.38, .46, -.10]] },
   point: { t: [.28, .95], f: [[-.13, -.12, 0], [1.42, 1.65, 0], [1.46, 1.65, 0], [1.46, 1.6, 0]] },
+  cross: { t: [.42, 1.0], f: [[.06, .10, -.20], [-.16, -.02, .20], [1.46, 1.65, 0], [1.46, 1.6, 0]] },
   two:   { t: [.28, 1.0], f: [[-.13, -.13, -.03], [-.14, -.13, .03], [1.46, 1.65, 0], [1.46, 1.6, 0]] },
   fist:  { t: [.3, .9], f: [[1.36, 1.7, 0], [1.42, 1.7, 0], [1.46, 1.65, 0], [1.46, 1.6, 0]] },
   grab:  { t: [-.1, .25], f: [[.42, .55, .12], [.46, .6, .02], [.5, .62, -.08], [.55, .66, -.18]] },
@@ -166,7 +167,7 @@ export class Avatar {
     for (const [sx, sy, x, y] of [[w + .2, .1, 0, h / 2 + .05], [w + .2, .1, 0, -h / 2 - .05], [.1, h, -w / 2 - .05, 0], [.1, h, w / 2 + .05, 0]]) {
       const b = new THREE.Mesh(new THREE.BoxGeometry(sx, sy, .08), mat); b.position.set(x, y, 0); g.add(b);
     }
-    scene.add(g);
+    scene.add(g); this.mirrorG = g;
   }
 
   _handBasis() {

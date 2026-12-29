@@ -28,9 +28,10 @@ export class Dummy {
     const mat = (map, col = 0xffffff) => new THREE.ShaderMaterial({
       uniforms: { ...world, map: { value: map }, uCol: { value: new THREE.Color(col) }, uHit: this.hit, uHitC: this.hitC, uSun: { value: SUN } },
       vertexShader: `varying vec2 vUv; varying vec3 vN,vW; void main(){ vUv=uv; vN=normalize(mat3(modelMatrix)*normal); vW=(modelMatrix*vec4(position,1.)).xyz; gl_Position=projectionMatrix*viewMatrix*vec4(vW,1.); }`,
-      fragmentShader: `varying vec2 vUv; varying vec3 vN,vW; uniform sampler2D map; uniform vec3 uCol,uSun,uHitC; uniform float uHit; ${GLOW_GLSL}
+      fragmentShader: `varying vec2 vUv; varying vec3 vN,vW; uniform sampler2D map; uniform vec3 uCol,uSun,uHitC; uniform float uHit; uniform vec4 uVoid; ${GLOW_GLSL}
       void main(){ vec3 n=normalize(vN); float l=smoothstep(-.02,.1,dot(n,uSun)); vec3 c=texture2D(map,vUv).rgb*uCol*mix(vec3(.45,.48,.62),vec3(1.05),l);
         float rim=pow(1.-max(dot(n,normalize(cameraPosition-vW)),0.),2.5);
+        float vd=uVoid.w*step(length(vW.xz-uVoid.xy),uVoid.z); c*=mix(vec3(1.),vec3(.6,.64,.95),vd); c+=vec3(.45,.6,1.)*rim*vd*.6;
         c+=(c*1.8+.08)*energyLight(vW,n); c=mix(c,uHitC*1.3,clamp(uHit*(.25+rim),0.,1.)); gl_FragColor=vec4(c,1.);
         #include <colorspace_fragment>
       }` });
@@ -134,7 +135,7 @@ export class Dummy {
   }
 
   update(dt, playerPos) {
-    this.acc = Math.min(this.acc + dt, .05); let sp = 0;
+    this.acc = this.frozen ? 0 : Math.min(this.acc + dt, .05); let sp = 0; // frozen: held mid-moment, and any blow it takes lands when it is let go
     while (this.acc >= 1 / 120) { sp = this.step(1 / 120); this.acc -= 1 / 120; this._sp = sp; }
     this.f.forEach((f) => f.set(0, 0, 0));
     if (this.pin) { // hangs upright from the hand that holds it
@@ -145,7 +146,7 @@ export class Dummy {
     this.hit.value *= Math.exp(-4.5 * dt);
     if (this.dead) { this.deadT += dt; if (this.wait) this.deadT = Math.min(this.deadT, 2);
       if (!this.gone && this.deadT > 2.8) { this.show(false); if (this.onGone) this.onGone(); } if (this.deadT > 5.5) { this.dead = false; this.hp = this.max; this.show(true); if (this.onReturn) this.onReturn(); } }
-    else if (this.state === 'down') {
+    else if (this.frozen) this.rest = 0; else if (this.state === 'down') {
       this.rest = (this._sp || 0) < .5 ? this.rest + dt : 0;
       if (this.rest > 1.1 && !this.dead && Math.hypot(this.center.x - playerPos.x, this.center.z - playerPos.z) > 9 && this.onReturn) this.onReturn();
       else if (this.rest > 1.3) { const q = this.p[at.pel]; this.state = 'rise'; this.stiff = .01;

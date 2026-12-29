@@ -218,3 +218,26 @@ d = 1.7; t = T(d); save('heal_bone', room(crackle(d, lambda q: 26 + 70 * (q / d)
 sq = np.maximum(0, np.sin(2 * np.pi * np.cumsum(curve(T(1.5), (0, 5), (1.5, 11))) / SR)) ** 2; d = 1.5; t = T(d)
 save('heal_flesh', room(shaped(d, lambda s, f: band(f, 600 * 2 ** (1.1 * np.sin(s * 23)), .4) + .5 * band(f, 1800 * 2 ** (.7 * np.sin(s * 31)), .3), 512) * sq * 2 * curve(t, (0, 0), (.1, 1), (1.2, .9), (d, 0)) + .25 * sweep(ecurve(t, (0, 120), (d, 320))) * sq * curve(t, (0, 0), (.3, 1), (d, 0)), .8, .25))
 d = 1.3; t = T(d); save('heal_cloth', room(shaped(d, lambda s, f: band(f, 2600 * 2 ** (1.2 * s), .8)) * curve(t, (0, 0), (.5, 1), (.85, .3), (d, 0)) * 1.6 + sum(np.sin(2 * np.pi * f * t) * np.exp(-np.maximum(0, t - .75) * 6) * (t > .75) for f in (523, 784, 1175)) * .35, 1.4, .35))
+
+# ---------------- Infinite Void ----------------
+# the sign (1 s): everything is drawn in and the room goes silent; then a vast low bloom with voices in it
+d = 6; t = T(d); L = []
+for side in (0, 1):
+    pre = np.clip(t, 0, 1); a = shaped(d, lambda s, f: (s < .93) * (s ** 1.6) * (band(f, 240 * 2 ** (3.6 * min(s, 1)), .7) + .4 * band(f, 5200, .5)) * 2.2 + (s >= 1) * (band(f, 180 * 2 ** (2.6 * np.exp(-(s - 1) * 2.2)), 1.2) * np.exp(-(s - 1) * 1.1)) * 3)
+    q = np.maximum(0, t - 1); on = (t >= 1) * 1.
+    low = drive(sweep(ecurve(q, (0, 170), (.2, 52), (5, 27))) * np.exp(-q * .8), 3.5) * on * .8
+    ch = sum(np.sin(2 * np.pi * f * (1 + .0025 * (side * 2 - 1)) * t + 1.1 * np.sin(2 * np.pi * (4.2 + k * .3) * t + k)) for k, f in enumerate((146.8, 220, 293.7, 440, 659.3))) * on * np.clip(q / .5, 0, 1) * np.exp(-q * .55) * .14
+    L.append(room(a + low + ch, 3.8, .6, 3200, .02 + .013 * side)[:int(7 * SR)])
+save('void_cast', np.stack(L), peak=.9)
+# inside: weightless air, very slow beating tones, information hissing past at the edge of hearing
+d = 8.5; t = T(d); x = sum(a * np.sin(2 * np.pi * f * t + b * np.sin(2 * np.pi * v * t)) for f, a, b, v in [(55, .5, .5, .25), (55.5, .5, .4, .125), (110.25, .28, 1, .25), (164.75, .2, 1.4, .375), (220.5, .13, 2, .5), (330.25, .07, 2.4, .25)])
+x += shaped(d, lambda s, f: .55 * band(f, 700 * 2 ** (.6 * np.sin(2 * np.pi * s / 8)), .35) + .22 * band(f, 6400 * 2 ** (.5 * np.sin(2 * np.pi * s / 4)), .2) * (.5 + .5 * np.sin(2 * np.pi * s * 1.5)) ** 4)
+save('void_loop', loop(x, .5), True, .8)
+# the barrier breaks: a crack that runs, then glass coming down
+d = 3; t = T(d); L = []
+for side in (0, 1):
+    y = fit(shaped(.05, lambda s, f: (f > 700) * np.exp(-s * 60.), 256) * 5, len(t)) + drive(sweep(ecurve(t, (0, 210), (.1, 64), (d, 34))) * np.exp(-t * 2.4), 3) * .6 + crackle(d, lambda q: 60 * (q < .5) + 330 * np.exp(-((q - .75) / .45) ** 2), 1800, 9000, .05) * 1.1
+    for k in range(70):
+        n = int(rng.uniform(.25, 2.0) ** 1.1 * SR); f0 = np.exp(rng.uniform(np.log(1900), np.log(7800))); m = T(.35); seg = np.sin(2 * np.pi * f0 * m) * np.exp(-m * rng.uniform(14, 40)) * rng.uniform(.03, .16); e = min(len(y), n + len(m)); y[n:e] += seg[:e - n]
+    L.append(room(y, 2.4, .4, 7000, .015 + .012 * side)[:int(4.2 * SR)])
+save('void_break', np.stack(L), peak=.88)

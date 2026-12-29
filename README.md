@@ -10,6 +10,7 @@ A VR anime powers game in the browser. **Play:** https://vaultkiller2013-jpg.git
 - **Maximum Output Red**: right after Red, hold that hand's open palm out in front. Twice the power.
 - **Hollow Purple**: press your hands together with both triggers held until Red and Blue merge. Let go, aim, then pull a trigger to flick it.
 - **Purple nuke**: finish the dummy with Maximum Blue so the orb stays in the air, then hit it with Maximum Red.
+- **Domain Expansion: Infinite Void**: with Cursed Energy on, press B by itself. The dummy is frozen inside, and hits you land push it when the domain ends. It lasts 20 seconds, or press B again to end it.
 - **Punch**: throw a fist forward to send wind flying.
 - **Black Flash**: with Cursed Energy on, a fist that connects with the dummy has a 1 in 3 chance to hit 2.5 times as hard.
 - **Saw**: lower an arm onto the blade and it comes off at the wrist, elbow or shoulder, whichever is closest. With Cursed Energy on, press B and Y together to grow it back: bone, nerves, arteries, skin, clothes.

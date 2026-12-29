@@ -182,13 +182,13 @@ export class Gore {
 
   // After the body is posed.
   update(dt) {
-    this.time += dt; const { sound, parts, arcs } = this.fx, B = this.avatar.bones, s = this.avatar.scale; this.blade.rotation.z -= dt * 26; this.stain = Math.max(0, this.stain - dt / 45); this.bladeU.uBlood.value = this.stain; sound.loop('saw_loop', .3, this.at); let busy = 0;
+    this.time += dt; const { sound, parts, arcs } = this.fx, B = this.avatar.bones, s = this.avatar.scale; this.blade.rotation.z -= dt * 26; this.stain = Math.max(0, this.stain - dt / 45); this.bladeU.uBlood.value = this.stain; sound.loop('saw_loop', this.sawG.visible ? .3 : 0, this.at); let busy = 0;
     for (const A of this.arms) {
       const W = (n) => B[`bone_${A.s}${n}`].getWorldPosition(new V3()), P = [W('Arm'), W('ForeArm'), W('Hand'), this.avatar.tip[A.i]], limit = A.cut ? (A.heal >= 0 ? A.own.uFront.value.w : A.cut.cut) : TIP; let best = null, touch = false; const now = [];
       for (let k = 0; k < 24; k++) { const t = k / 23 * .7, p = _v; if (t < .258) p.lerpVectors(P[0], P[1], t / .258); else if (t < .518) p.lerpVectors(P[1], P[2], (t - .258) / .26); else p.lerpVectors(P[2], P[3], (t - .518) / .182);
         const x = p.x - this.at.x, y = p.y - this.at.y, z = p.z - this.at.z, o = A.prev && A.prev[k]; now.push(z); if (Math.hypot(x, y) > this.R + .022 * s || (Math.abs(z) > .02 && !(o !== null && o !== undefined && Math.abs(o - z) < .5 && o * z < 0))) continue; touch = true; if (t < limit - .02 && (!best || Math.abs(z) + .06 * Math.hypot(x, y) < best.z)) best = { t, z: Math.abs(z) + .06 * Math.hypot(x, y) }; /* where the blade bites deepest */ }
       A.prev = now; if (!touch) A.clear = true;
-      if (best && A.clear) { const J = JOINTS.reduce((a, b) => Math.abs(b.at - best.t) < Math.abs(a.at - best.t) ? b : a); if (!A.cut || A.heal >= 0 || J.cut < A.cut.cut - .05) { this.chop(A.i, J); this.hint(this.ce ? 'Press B + Y to heal' : 'Heal: X + A, then B + Y'); } }
+      if (best && A.clear && this.sawG.visible) { const J = JOINTS.reduce((a, b) => Math.abs(b.at - best.t) < Math.abs(a.at - best.t) ? b : a); if (!A.cut || A.heal >= 0 || J.cut < A.cut.cut - .05) { this.chop(A.i, J); this.hint(this.ce ? 'Press B + Y to heal' : 'Heal: X + A, then B + Y'); } }
       if (!A.cut) continue;
       const J = A.cut, h = A.heal; this.boneM(A, J, _m); const end = A.line(J.cut).applyMatrix4(_m), out = A.u.clone().transformDirection(_m); A.bleed += dt; if (A.stump) for (const m of [A.stump, ...A.stump.children]) { m.matrix.copy(m === A.stump ? ONE : _m); m.matrixWorldNeedsUpdate = true; }
       if (h < 0) { // bleeding: hard pulses at first, then a steady drip

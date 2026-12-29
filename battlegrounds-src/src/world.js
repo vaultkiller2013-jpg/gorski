@@ -18,7 +18,7 @@ export function buildWorld(scene) {
       gl_FragColor=vec4(c,1.);
       #include <colorspace_fragment>
     }` }));
-  sky.renderOrder = -10; sky.frustumCulled = false; scene.add(sky);
+  sky.renderOrder = -10; const out = new THREE.Group(); scene.add(out); /* everything a domain can hide */ sky.frustumCulled = false; out.add(sky);
 
   // Ground slab with a painted grass top.
   const cv = document.createElement('canvas'); cv.width = cv.height = 512;
@@ -48,9 +48,9 @@ export function buildWorld(scene) {
       gl_FragColor=vec4(c,1.);
       #include <colorspace_fragment>
     }` }));
-  scene.add(top);
+  out.add(top);
   const dirt = new THREE.Mesh(new THREE.BoxGeometry(HALF * 2, 1.6, HALF * 2), new THREE.MeshBasicMaterial({ color: 0x6b4a2f }));
-  dirt.position.y = -.81; scene.add(dirt);
+  dirt.position.y = -.81; out.add(dirt);
 
   // Grass: one draw call. Blades sway in wind, bend toward Blue, flatten away from Red.
   const blade = [], idx = [];
@@ -66,7 +66,7 @@ export function buildWorld(scene) {
   geo.setAttribute('inst', new THREE.InstancedBufferAttribute(off, 4)); geo.instanceCount = N;
   const grass = new THREE.Mesh(geo, new THREE.ShaderMaterial({
     side: THREE.DoubleSide, uniforms: { ...world, uB: blobs, uCut: cutU },
-    vertexShader: `attribute vec4 inst; uniform float uTime,uSA; uniform vec4 uF[4],uS; uniform vec4 uB[3];
+    vertexShader: `attribute vec4 inst; uniform float uTime,uSA; uniform vec4 uF[4],uS,uVoid; uniform vec4 uB[3];
     varying vec3 vC; ${GLOW_GLSL} ${CUT}
     void main(){ float s=sin(inst.z),c=cos(inst.z); float k=position.y;
       vec3 p=vec3(position.x*c-position.z*s,k*inst.w,position.x*s+position.z*c); vec3 root=vec3(inst.x,0.,inst.y);
@@ -77,7 +77,7 @@ export function buildWorld(scene) {
       vec3 ds=root-uS.xyz; float ls=length(ds); bend+=normalize(ds.xz+.0001)*uSA*3.*exp(-pow((ls-uS.w)*1.3,2.));
       float m=length(bend); bend*=min(1.,1.5/max(m,.001)); m=min(m,1.5);
       p.xz+=bend*k*k*inst.w; p.y*=1.-.28*m*k;
-      vec3 w=root+p*(1.-min(1.,trench(root.xz)*1.4));
+      vec3 w=root+p*(1.-min(1.,trench(root.xz)*1.4))*(1.-uVoid.w*step(length(root.xz-uVoid.xy),uVoid.z));
       vec3 col=mix(vec3(.035,.17,.025),vec3(.30,.60,.10),k)*(.8+.4*fract(inst.z*7.3));
       for(int i=0;i<3;i++) col*=1.-uB[i].w*.8*(1.-smoothstep(.15,1.,length(root.xz-uB[i].xy)/max(uB[i].z,.01)));
       vC=col+(col*2.5+.04)*energyLight(w,vec3(0.,1.,0.))*(.4+k);
@@ -85,12 +85,12 @@ export function buildWorld(scene) {
     fragmentShader: `varying vec3 vC; void main(){ gl_FragColor=vec4(vC,1.);
       #include <colorspace_fragment>
     }` }));
-  grass.frustumCulled = false; scene.add(grass);
-  return { blobs: blobs.value, cut: cutU.value };
+  grass.frustumCulled = false; out.add(grass);
+  return { blobs: blobs.value, cut: cutU.value, out };
 }
 
 export function buildSign(scene) {
-  const W = 1024, H = 1600, c = document.createElement('canvas'); c.width = W; c.height = H; const g = c.getContext('2d');
+  const W = 1024, H = 1710, c = document.createElement('canvas'); c.width = W; c.height = H; const g = c.getContext('2d');
   g.fillStyle = '#17202b'; g.fillRect(0, 0, W, H); g.strokeStyle = '#d8b46a'; g.lineWidth = 10; g.strokeRect(14, 14, W - 28, H - 28);
   let y = 22; const head = (s, col) => { y += 60; g.fillStyle = col; g.font = 'bold 46px sans-serif'; g.fillText(s, 56, y); }, line = (s) => { y += 44; g.fillStyle = '#eef3f7'; g.font = '34px sans-serif'; g.fillText(s, 56, y); };
   head('Hands', '#d8b46a'); line('Grip: point.  Trigger: two fingers.  Both: fist.  None: palm.');
@@ -100,6 +100,7 @@ export function buildSign(scene) {
   head('Reversal Red', '#ff6a5c'); line('Hold two fingers up until it bursts.');
   head('Maximum Red', '#ff6a5c'); line('Right after Red, hold your open palm out in front.');
   head('Hollow Purple', '#c58bff'); line('Hold both triggers with your hands pressed together.'); line('When it forms, let go, aim, and pull a trigger to flick it.'); line('Or finish the dummy with Maximum Blue, then hit the'); line('floating Blue with Maximum Red.');
+  head('Infinite Void', '#b9c8ff'); line('Press B by itself. Press B again to end it early.');
   head('Saw', '#ff6a5c'); line('Lower an arm onto the blade. To grow it back, turn on'); line('Cursed Energy, then press B and Y together.');
   head('Close up', '#d8b46a'); line('Hold the dummy with grip, hit it 3 times with a palm.'); line('With Cursed Energy, a fist that connects has a 1 in 3'); line('chance of a Black Flash.');
   const tx = new THREE.CanvasTexture(c); tx.colorSpace = THREE.SRGBColorSpace; tx.anisotropy = 8;

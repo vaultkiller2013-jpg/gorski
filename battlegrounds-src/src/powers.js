@@ -118,10 +118,10 @@ export class Powers {
     this.fwd.set(0, 0, -1).applyQuaternion(head.q); if (Math.abs(this.fwd.y) < .95) this.flat.set(this.fwd.x, 0, this.fwd.z).normalize();
     this.snd = { gather: 0, gp: null, gr: 1, pull: 0, pp: null, max: 0, mp: null, mr: 1 };
     this.track(hands, rig); this.lost = hands.map((h) => h.gone); this.enchant = hands.map((h) => this.ce && h.grip > .5 && h.trigger > .5); this.hq = hands.map((h) => h.q); this.headP.copy(head.p);
-    const xa = hands[0].face > .5 && hands[1].face > .5; if (xa && !this.pressed) this.setCE(!this.ce); this.pressed = xa; this.aura(dt); this.purple.update(dt, hands, head);
+    const xa = hands[0].face > .5 && hands[1].face > .5; if (xa && !this.pressed) this.setCE(!this.ce); this.pressed = xa; this.aura(dt); this.domain?.input(dt, hands); this.purple.update(dt, hands, head); this.domain?.update(dt);
     this.dummy.wait = this.blues.some((b) => b.on && (b.state === 'max' || b.state === 'sweep'));
     const pr = this.gather(dt, hands, origin);
-    this.poses(dt, hands, pr); this.purple.pose(hands); this.melee(dt, hands, origin);
+    this.poses(dt, hands, pr); this.purple.pose(hands); this.domain?.pose(hands); this.melee(dt, hands, origin);
     for (const b of this.blues) this.blue(dt, b, hands, origin, pr);
     hands.forEach((h, i) => this.red(dt, h, i, pr, origin));
     this.windUpdate(dt);
