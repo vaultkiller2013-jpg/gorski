@@ -9,7 +9,7 @@ const MIRROR_X = -4.5;                         // mirror plane, along the left o
 const VERT = /* glsl */`
 #include <common>
 #include <skinning_pars_vertex>
-uniform mat4 uSq; uniform float uTime,uMirrorX,uFlutter,uLift; uniform vec3 uSwing; uniform vec4 uF[4];
+uniform mat4 uSq; uniform float uFl, uTime,uMirrorX,uFlutter,uLift; uniform vec3 uSwing; uniform vec4 uF[4];
 attribute float cloth,arm,skinp;
 #ifdef BIG
 uniform vec4 uRub[2];
@@ -34,6 +34,9 @@ void main(){ vA=vec2(arm,skinp); vP=position;
     w+=d/max(l,.05)*clamp(uF[i].w*exp(-l*.9)*.09,-.09,.09)*k*(.75+.25*sin(uTime*24.+l*20.)); }
   #ifdef BIG
   { float g=arm>0.?uRub[1].w:uRub[0].w; w+=normalize(sn+vec3(1e-5))*(g+.012*sin(uTime*31.+position.y*20.)*step(.001,g)); } // swells as it is squeezed
+  #endif
+  #ifdef COAT
+  w.y=max(w.y,uFl+.02+.05*sin(position.x*9.)*sin(position.z*7.)*step(w.y,uFl)); // the hem lies on the ground when he crouches
   #endif
   w=(uSq*vec4(w,1.)).xyz; vW=w; vN=n; vUv=uv;
   if(uMirrorX>-90.){ w.x=2.*uMirrorX-w.x; }
@@ -139,6 +142,7 @@ const POSES = {
   thumb: { t: [-.55, -.25], f: [[1.36, 1.7, 0], [1.42, 1.7, 0], [1.46, 1.65, 0], [1.46, 1.6, 0]] },
   fist:  { t: [.3, .9], f: [[1.36, 1.7, 0], [1.42, 1.7, 0], [1.46, 1.65, 0], [1.46, 1.6, 0]] },
   grab:  { t: [-.1, .25], f: [[.42, .55, .12], [.46, .6, .02], [.5, .62, -.08], [.55, .66, -.18]] },
+  qfist: { t: [.3, .9], f: [[1.36, 1.7, 0], [1.42, 1.7, 0], [1.46, 1.65, 0], [1.46, 1.6, 0]] },
   palm:  { t: [-.35, -.1], f: [[-.16, -.12, .16], [-.16, -.12, .04], [-.14, -.10, -.08], [-.12, -.08, -.2]] },
   flat:  { t: [.32, .35], f: [[-.13, -.12, -.03], [-.14, -.12, 0], [-.13, -.1, .02], [-.12, -.08, .05]] },
   pray:  { t: [.05, .05], f: [[-.14, -.12, 0], [-.15, -.12, 0], [-.14, -.1, 0], [-.12, -.08, 0]] },
@@ -161,6 +165,7 @@ export const LOOKS = {
   sukuna: { file: 'sukuna', eye: new V3(0, 1.735, -0.062), curl: .22, name: 'sukuna', heal: 1.5, bare: true, shade: (k) => 'S' + k, energy: [.17, .008, .012], tone: [1, .12, .07] },
   luffy: { file: 'luffy', eye: new V3(0, 1.735, -0.085), curl: 0, bent: [[.24, .44], [.21, .44], [.36, .38], [.60, .33]], name: 'luffy', heal: 1.6, bare: false, rubber: true, shade: () => 'luffy', energy: [.05, .012, .07], tone: [1, .3, .3] },
   gear4: { file: 'gear4', eye: new V3(0, 1.735, -0.075), curl: 0, name: 'gear4', heal: 1.6, bare: true, rubber: true, bound: true, shade: () => 'gear4', energy: [.05, .012, .03], tone: [1, .3, .3] },
+  teach: { file: 'blackbeard', eye: new V3(0, 1.735, -0.09), curl: 0, name: 'teach', heal: 1.6, bare: false, rubber: true, baked: true, shade: () => 'blackbeard', energy: [.035, .008, .06], tone: [.6, .3, 1] },
 };
 export class Avatar {
   static async load(scene, name = 'gojo', opt = {}) {
@@ -175,7 +180,7 @@ export class Avatar {
     this.look = look; this.eye = look.eye; this.opt = opt; this.scene = scene;
     this.root = root; scene.add(root); root.updateMatrixWorld(true);
     this.bones = {}; this.rest = {}; this.head = []; this.mirror = [];
-    this.uni = opt.uni || { uSwing: { value: new V3() }, uFlutter: { value: 0 }, uLift: { value: 0 }, uCam: { value: new V3() }, uAura: { value: new V3() }, uTone: { value: new V3(...look.tone) }, uSun: { value: SUN }, uArm: { value: [new THREE.Vector4(9, 9, 0, 0), new THREE.Vector4(9, 9, 0, 0)] }, uLeg: { value: [new THREE.Vector4(9, 9, 0, 0), new THREE.Vector4(9, 9, 0, 0)] }, uNeck: { value: [new THREE.Vector4(9, 9, 0, 0), new THREE.Vector4(9, 9, 0, 0)] }, uKeep: { value: 0 }, uRub: { value: [new THREE.Vector4(), new THREE.Vector4()] }, uPink: { value: 0 }, uNika: { value: 0 }, uSq: { value: new THREE.Matrix4() }, uHole: { value: new THREE.Vector4() }, uHoleG: { value: 0 }, uWound: { value: Array.from({ length: 16 }, () => new THREE.Vector4(0, -9, 0, 0)) }, uWoundD: { value: Array.from({ length: 16 }, () => new THREE.Vector4(1, 0, 0, 0)) } }; this.mirrorX = MIRROR_X;
+    this.uni = opt.uni || { uSwing: { value: new V3() }, uFlutter: { value: 0 }, uLift: { value: 0 }, uCam: { value: new V3() }, uAura: { value: new V3() }, uTone: { value: new V3(...look.tone) }, uSun: { value: SUN }, uArm: { value: [new THREE.Vector4(9, 9, 0, 0), new THREE.Vector4(9, 9, 0, 0)] }, uLeg: { value: [new THREE.Vector4(9, 9, 0, 0), new THREE.Vector4(9, 9, 0, 0)] }, uNeck: { value: [new THREE.Vector4(9, 9, 0, 0), new THREE.Vector4(9, 9, 0, 0)] }, uKeep: { value: 0 }, uRub: { value: [new THREE.Vector4(), new THREE.Vector4()] }, uPink: { value: 0 }, uFl: { value: 0 }, uNika: { value: 0 }, uSq: { value: new THREE.Matrix4() }, uHole: { value: new THREE.Vector4() }, uHoleG: { value: 0 }, uWound: { value: Array.from({ length: 16 }, () => new THREE.Vector4(0, -9, 0, 0)) }, uWoundD: { value: Array.from({ length: 16 }, () => new THREE.Vector4(1, 0, 0, 0)) } }; this.mirrorX = MIRROR_X;
     const meshes = [];
     root.traverse((o) => {
       if (o.isBone) { this.bones[o.name] = o; this.rest[o.name] = { p: o.getWorldPosition(new V3()), q: o.getWorldQuaternion(new Q4()), l: o.quaternion.clone() }; }
@@ -184,11 +189,11 @@ export class Avatar {
     for (const m of meshes) {
       const src = m.material, kind = Object.keys(shades).find((k) => src.name.includes(k)), shoe = /Shoe/.test(m.name + m.parent.name + src.name), leg = shoe || /Bottom/.test(src.name), face = /Accessory|Hair/.test(src.name);
       const p = m.geometry.attributes.position, w = new Float32Array(p.count);
-      for (let i = 0; i < p.count; i++) w[i] = shoe || /Suk_Top|G4_/.test(src.name) ? 0 : clothWeight(src.name, p.getX(i), p.getY(i), p.getZ(i));
+      for (let i = 0; i < p.count; i++) w[i] = look.baked ? m.geometry.attributes.uv1.getX(i) : shoe || /Suk_Top|G4_/.test(src.name) ? 0 : clothWeight(src.name, p.getX(i), p.getY(i), p.getZ(i));
       m.geometry.setAttribute('cloth', new THREE.BufferAttribute(w, 1));
       m.geometry.setAttribute('soft', softNormals(m.geometry));
       if (/Top|Big/.test(src.name)) this._arms(m, src); if (/Big/.test(src.name)) this.big = m; if (leg) { this._legs(m); (this.legs ||= []).push(m); } if (face) this._neck(m);
-      const make = (mirrorX, extra) => new THREE.ShaderMaterial({ defines: { ...(opt.wounds ? { WOUNDS: 1 } : {}), ...(/Suk_Top/.test(src.name) ? { HOLE: 1 } : {}), ...(/Luf_Top|G4_Top/.test(src.name) ? { RUBBER: 1 } : /Luf_Skin/.test(src.name) ? { SKIN: 1 } : {}), ...(/Luf_(Top|Hat)/.test(src.name) ? { CUT: 1 } : {}), ...(/Luf_(Top|Hair|Bottom)/.test(src.name) ? { NIKA: 1 } : /Luf_Sash/.test(src.name) ? { NIKA: 2 } : {}), ...(/G4_Cloud/.test(src.name) ? { CLOUD: 1 } : /G4_Big/.test(src.name) ? { BIG: 1, BOUND: 1 } : /G4_(Top|Leg)/.test(src.name) ? { BOUND: 1 } : {}) },
+      const make = (mirrorX, extra) => new THREE.ShaderMaterial({ defines: { ...(opt.wounds ? { WOUNDS: 1 } : {}), ...(/Suk_Top/.test(src.name) ? { HOLE: 1 } : {}), ...(/Luf_Top|G4_Top|BB_Top/.test(src.name) ? { RUBBER: 1, ...(/BB_/.test(src.name) ? { COAT: 1 } : {}) } : /Luf_Skin/.test(src.name) ? { SKIN: 1 } : {}), ...(/Luf_(Top|Hat)/.test(src.name) ? { CUT: 1 } : {}), ...(/Luf_(Top|Hair|Bottom)/.test(src.name) ? { NIKA: 1 } : /Luf_Sash/.test(src.name) ? { NIKA: 2 } : {}), ...(/G4_Cloud/.test(src.name) ? { CLOUD: 1 } : /G4_Big/.test(src.name) ? { BIG: 1, BOUND: 1 } : /G4_(Top|Leg)/.test(src.name) ? { BOUND: 1 } : {}) },
         vertexShader: VERT, fragmentShader: FRAG, side: THREE.DoubleSide, ...extra,
         uniforms: { ...world, ...this.uni, map: { value: src.map }, shade: { value: /Eye/.test(src.name) ? src.map : shades[kind] }, uArm: leg ? this.uni.uLeg : face ? this.uni.uNeck : this.uni.uArm, uMirrorX: { value: mirrorX } },
       });
@@ -399,7 +404,7 @@ export class Avatar {
     const goal = _d.copy(this.vel).multiplyScalar(-.035).clampLength(0, .1); goal.y *= .5;
     const st = Math.min(dt, 1 / 45);
     this.swingV.addScaledVector(_c.copy(goal).sub(this.swing), 130 * st).multiplyScalar(Math.exp(-7 * st)); this.swing.addScaledVector(this.swingV, st);
-    this.uni.uSwing.value.copy(this.swing);
+    this.uni.uSwing.value.copy(this.swing); this.uni.uFl.value = this.floor || 0;
     this.uni.uFlutter.value = lerp(this.uni.uFlutter.value, clamp(fx.flutter + speed * .18), damp(6, dt));
     this.uni.uLift.value = lerp(this.uni.uLift.value, fx.lift, damp(5, dt));
     this.uni.uAura.value.lerp(fx.aura, damp(8, dt)); this.uni.uCam.value.copy(camPos);

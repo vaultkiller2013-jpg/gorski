@@ -53,8 +53,8 @@ export class CircleDetector {
 // Everything a character starts clean with when you swap.
 export class Powers {
   become(who, avatar) {
-    if (this.ce) this.setCE(false); this.ceK = 0; if (this.hold) { this.dummy.release(); this.hold = null; } this.domain?.stop(); this.shrine?.stop(); this.heart?.clear(); if (this.purple.busy) this.purple.cancel(true); this.sukuna.clear(); this.luffy?.clear(); for (const b of this.blues) if (b.on) this.implode(b); this.circle.clear();
-    this.reds.forEach((r) => { if (r.snd) r.snd.stop(); r.snd = null; r.said = false; r.t = r.win = 0; r.max = false; r.vis.set(r.p, 0, 0, 0); }); this.who = who; this.avatar = avatar; this.tone = who === 'gojo' ? BLUE : who === 'luffy' ? HAKI : RED; this.mul = who === 'gojo' ? 1 : TUNE.sukuna; this.say('play-' + who);
+    if (this.ce) this.setCE(false); this.ceK = 0; if (this.hold) { this.dummy.release(); this.hold = null; } this.domain?.stop(); this.shrine?.stop(); this.heart?.clear(); if (this.purple.busy) this.purple.cancel(true); this.sukuna.clear(); this.luffy?.clear(); this.teach?.clear(); for (const b of this.blues) if (b.on) this.implode(b); this.circle.clear();
+    this.reds.forEach((r) => { if (r.snd) r.snd.stop(); r.snd = null; r.said = false; r.t = r.win = 0; r.max = false; r.vis.set(r.p, 0, 0, 0); }); this.who = who; this.avatar = avatar; this.tone = who === 'gojo' ? BLUE : who === 'luffy' || who === 'teach' ? HAKI : RED; this.mul = who === 'gojo' ? 1 : TUNE.sukuna; this.say('play-' + who);
   }
   constructor(scene, fx, foes, avatar, land, hud) {
     Object.assign(this, { fx, foes, dummy: foes[0], avatar, hud }); this.who = 'gojo'; this.tone = BLUE; this.mul = 1; this.ce = false; this.ceT = 0; this.ceK = 0; this.pressed = false; this.headP = new V3(); this.dot = 0; this.dotT = 0; this.purple = new Purple(scene, this, land);
@@ -76,14 +76,14 @@ export class Powers {
   later(s, fn) { this.timers.push({ t: this.clock + s, fn }); }
   // Cursed Energy: X and A together. Every technique and the wind on punches needs it.
   setCE(on) {
-    const { parts, arcs, shocks, sound } = this.fx, p = this.headP.clone().setY(this.headP.y * .55); if (on === this.ce) return; this.ce = on; this.ceT = 0; this.say(on ? 'ce-on' : 'ce-off'); if (this.who === 'luffy') { this.luffy.coat(on); return; } sound.play(on ? 'ce_on' : 'ce_off', { vol: on ? 1.4 : .9 }); this.both(on ? 1 : .4, on ? 350 : 120);
+    const { parts, arcs, shocks, sound } = this.fx, p = this.headP.clone().setY(this.headP.y * .55); if (on === this.ce) return; this.ce = on; this.ceT = 0; this.say(on ? 'ce-on' : 'ce-off'); if (this.who === 'luffy' || this.who === 'teach') { this.luffy.coat(on); if (this.who === 'teach') this.hud.hint(on ? 'Armament Haki' : 'Armament Haki off'); return; } sound.play(on ? 'ce_on' : 'ce_off', { vol: on ? 1.4 : .9 }); this.both(on ? 1 : .4, on ? 350 : 120);
     if (on) { const BLUE = this.tone; shocks.add('disc', p, BLUE, .3, 6, .8); shocks.add('disc', p, WHITE, .2, 3, .5); shocks.add('shell', p, BLUE, .3, 4, .7); parts.chips(p, 1.6, 60, 5, 3); parts.smoke(new V3(p.x, .2, p.z), .5, 8, DUST, 4, .7); this.boomRing(p, BLUE, .8, 13);
       for (let i = 0; i < 70; i++) { const a = rand(6.28), r = rand(.3, .8); parts.add({ p: new V3(p.x + Math.cos(a) * r, rand(.1, 1.2), p.z + Math.sin(a) * r), v: new V3(Math.cos(a) * .5, rand(2, 7), Math.sin(a) * .5), c: Math.random() < .2 ? WHITE : BLUE, s: rand(.01, .028), life: rand(.4, 1), drag: 1.4, st: .06 }); } for (let i = 0; i < 6; i++) arcs.add(p, p.clone().addScaledVector(randDir(), rand(.7, 1.5)), BLUE, .012, .25, .35); }
     else { const BLUE = this.tone; if (this.purple.busy) this.purple.cancel(); for (const b of this.blues) if (b.on && (b.state === 'hover' || b.state === 'held')) this.implode(b); this.circle.clear(); parts.outflow(p, .4, BLUE, 40, 1.5, .01, .8); }
   }
   needCE() { this.hud.hint('Press X + A for Cursed Energy'); }
   aura(dt) { // flames that climb the body while it is on
-    if (this.who === 'luffy') { this.ceT += dt; this.fx.sound.loop('ce_loop', 0, this.headP); if (this.ce) this.out.aura.set(...this.avatar.look.energy); return; }
+    if (this.who === 'luffy' || this.who === 'teach') { this.ceT += dt; this.fx.sound.loop('ce_loop', 0, this.headP); if (this.ce) this.out.aura.set(...this.avatar.look.energy); return; }
     const { parts, arcs } = this.fx, B = this.avatar.bones; this.ceT += dt; this.ceK = lerp(this.ceK, this.ce ? 1 : 0, damp(5, dt)); this.fx.sound.loop('ce_loop', this.ce ? .32 : 0, this.headP); if (!this.ce) return;
     const BLUE = this.tone; this.out.aura.set(...this.avatar.look.energy).multiplyScalar(.75); this.out.flutter = .35; this.out.lift = .28;
     const zone = this.zone > 0; this.zone = Math.max(0, (this.zone || 0) - dt);
@@ -133,18 +133,18 @@ export class Powers {
     this.fwd.set(0, 0, -1).applyQuaternion(head.q); if (Math.abs(this.fwd.y) < .95) this.flat.set(this.fwd.x, 0, this.fwd.z).normalize();
     this.snd = { gather: 0, gp: null, gr: 1, pull: 0, pp: null, max: 0, mp: null, mr: 1 };
     this.track(hands, rig); this.lost = hands.map((h) => h.gone); this.enchant = hands.map((h) => this.ce && h.grip > .5 && h.trigger > .5); this.hq = hands.map((h) => h.q); this.headP.copy(head.p);
-    this.target(); const xa = hands[0].face > .5 && hands[1].face > .5; if (xa && !this.pressed) this.setCE(!this.ce); this.pressed = xa; this.aura(dt); const G = this.who === 'gojo', Y = this.who === 'luffy'; if (G) this.domain?.input(dt, hands); this.purple.update(dt, G ? hands : IDLE, head); this.domain?.update(dt);
+    this.target(); const xa = hands[0].face > .5 && hands[1].face > .5; if (xa && !this.pressed) { if (this.who === 'teach') this.teach.swap(); else this.setCE(!this.ce); } this.pressed = xa; this.aura(dt); const G = this.who === 'gojo', Y = this.who === 'luffy', T = this.who === 'teach', S = !G && !Y && !T; if (G) this.domain?.input(dt, hands); this.purple.update(dt, G ? hands : IDLE, head); this.domain?.update(dt);
     { const w = this.blues.some((b) => b.on && (b.state === 'max' || b.state === 'sweep')); for (const D of this.foes) D.wait = w; }
-    let pr = 0; if (G) { pr = this.gather(dt, hands, origin); this.poses(dt, hands, pr); this.purple.pose(hands); this.domain?.pose(hands); } else if (Y) { this.seed.set(this.kin[0].palm, 0, 0, dt); this.pushed = 0; this.mid = this.headP; this.luffy.headQ = head.q; this.luffy.input(dt, hands, head, rig); } else { this.seed.set(this.kin[0].palm, 0, 0, dt); this.pushed = 0; this.mid = this.headP; this.shrine.input(dt, hands); this.sukuna.pose(dt, hands, head); this.shrine.pose(hands); this.heart.pose(dt, hands); }
-    this.shrine.update(dt); this.heart.update(dt, hands, !G && !Y);
-    if (!Y) this.melee(dt, hands, origin); this.sukuna.update(dt, hands, head, !G && !Y); this.luffy.update(dt, hands, Y);
+    let pr = 0; if (G) { pr = this.gather(dt, hands, origin); this.poses(dt, hands, pr); this.purple.pose(hands); this.domain?.pose(hands); } else if (Y) { this.seed.set(this.kin[0].palm, 0, 0, dt); this.pushed = 0; this.mid = this.headP; this.luffy.headQ = head.q; this.luffy.input(dt, hands, head, rig); } else if (T) { this.seed.set(this.kin[0].palm, 0, 0, dt); this.pushed = 0; this.mid = this.headP; this.teach.input(dt, hands, head); } else { this.seed.set(this.kin[0].palm, 0, 0, dt); this.pushed = 0; this.mid = this.headP; this.shrine.input(dt, hands); this.sukuna.pose(dt, hands, head); this.shrine.pose(hands); this.heart.pose(dt, hands); }
+    this.shrine.update(dt); this.heart.update(dt, hands, S);
+    if (!Y) this.melee(dt, hands, origin); this.sukuna.update(dt, hands, head, S); this.luffy.update(dt, hands, Y); this.teach.update(dt, hands, T);
     for (const b of this.blues) this.blue(dt, b, hands, origin, pr);
     if (G) hands.forEach((h, i) => this.red(dt, h, i, pr, origin));
     this.windUpdate(dt);
 
     // explosion wavefront running through the grass
-    const S = this.shock; S.t += dt; world.uS.value.w = S.t * (S.v || 15); world.uSA.value = S.t < 1.1 ? (S.power || 0) * (1 - S.t / 1.1) : 0;
-    if (S.t < .35) { addEnergy(S.p, S.c, 5 * (1 - S.t / .35) * S.power, 9 * Math.max(1, S.power), 0); this.out.flutter = 1; }
+    const W = this.shock; W.t += dt; world.uS.value.w = W.t * (W.v || 15); world.uSA.value = W.t < 1.1 ? (W.power || 0) * (1 - W.t / 1.1) : 0;
+    if (W.t < .35) { addEnergy(W.p, W.c, 5 * (1 - W.t / .35) * W.power, 9 * Math.max(1, W.power), 0); this.out.flutter = 1; }
     const s = this.snd; sound.loop('blue_gather', s.gather, s.gp, s.gr); sound.loop('blue_pull', s.pull, s.pp); sound.loop('max_blue', s.max, s.mp, s.mr);
   }
 
@@ -192,6 +192,7 @@ export class Powers {
     const { parts, arcs, shocks, sound } = this.fx, D = this.dummy, H = this.hold;
     if (H) {
       const h = hands[H.i], j = 1 - H.i, o = hands[j], k = this.kin[j]; h.pose = 'grab'; H.cool -= dt; H.since += dt; if (H.since > 4) H.hits = 0;
+      if (this.who === 'teach' && h.grip > .35 && !D.pin && !D.dead && !D.gone) D.grab(H.k, this.kin[H.i].palm); // Black Vortex does not let go when he is hit
       if (h.grip < .35 || !D.pin) { D.release(); this.hold = null; this.say('dummy-released'); }
       else {
         D.pin.p.copy(this.kin[H.i].palm); const n = D.near(k.palm); if (n.d > .3 || k.sp < .5) H.clear = true;
@@ -229,7 +230,7 @@ export class Powers {
   // An enchanted fist connects. One time in three the energy lands with it: Black Flash.
   strike(i, dir, pow) {
     const { parts, shocks, sound } = this.fx, D = this.dummy, p = this.kin[i].palm.clone().addScaledVector(dir, .08); this.say('ce-punch');
-    if (this.sure || Math.random() < TUNE.blackFlash)  // `sure` is only for the preview button
+    if (this.who !== 'teach' && (this.sure || Math.random() < TUNE.blackFlash))  // `sure` is only for the preview button
       return this.blackFlash(i, p, dir, pow);
     D.launch(dir.clone().setY(dir.y * .5 + .22).normalize(), 11 * pow * this.mul); this.hit(TUNE.hurt.ceFist * pow * this.mul); const BLUE = this.tone; D.flash(BLUE, .9); this.both(.4, 60); this.haptic(i, 1, 140); sound.play('palm_hit', { p, rate: .85, vol: 1.3 }); sound.play('punch_wind', { p, vol: .7 }); sound.play('thump', { p, vol: 1.2, rate: 1.15 }); this.fx.freeze = Math.max(this.fx.freeze, .07);
     shocks.add('flash', p, BLUE, .2, 1.3, .2); shocks.add('ring', p, WIND, .06, 1.1, .3, dir); shocks.add('shell', p, BLUE, .05, .8, .3); for (let n = 0; n < 16; n++) parts.flame(p.clone(), randDir().multiplyScalar(.6).add(dir).multiplyScalar(rand(1.5, 5)), rand(.05, .1), .3, BLUE); this.streaks(p, dir, BLUE, 26, 6, 18, .5);

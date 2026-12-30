@@ -419,3 +419,35 @@ for ch in range(2):
     for b in (.5, 1., 1.5, 1.75): put(x, thud(1.5, 150, 34, 3, 6), b, .9 - b * .3)
     L.append(room(x, 3.4, .4, 3400, .014 + .013 * ch)[:int(7 * SR)])
 save('bajrang', np.stack(L), peak=.97)
+
+# ---------------- Blackbeard ----------------
+# darkness: a deep breath that swallows itself
+d = 1.6; t = T(d); save('dark_on', room(drive(saw(ecurve(t, (0, 34), (.5, 92), (d, 30)) * (1 + .1 * np.sin(2 * np.pi * 9 * t))), 2.6) * curve(t, (0, 0), (.35, 1), (d, 0)) * .7 + shaped(d, lambda s, q: band(q, 240 * 2 ** (2 * np.sin(np.pi * min(s, 1.5) / 1.5)), .5) * np.sin(np.pi * s / d) * 2.4) + .8 * thud(d, 90, 32, 3), 1.8, .35, 2600))
+d = 1.1; t = T(d); save('dark_grab', room(shaped(d, lambda s, q: band(q, 300 * 2 ** (3.2 * s / .55), .5) * (s < .55) * (s / .55) ** 2 * 4) + drive(saw(ecurve(t, (0, 40), (.55, 210), (d, 40))) * curve(t, (0, .1), (.52, 1), (.6, 0), (d, 0)), 2.5) * .7 + np.where(t > .55, 1, 0) * np.roll(thud(d, 150, 38, 6, 6), int(.55 * SR)) * 1.4, 1.2, .3, 3200))
+d = 3.4; L = []
+for ch in range(2): t = T(d); L.append(room(1.7 * thud(d, 120, 26, 1.6, 6) + drive(saw(ecurve(t, (0, 60), (.4, 30), (d, 24)) * (1 + .12 * np.sin(2 * np.pi * (5 + ch) * t))), 3) * curve(t, (0, 0), (.1, 1), (2, .7), (d, 0)) * .6 + shaped(d, lambda s, q: band(q, 900 * 2 ** (-2.4 * min(s, 1.5)), .7) * np.exp(-s * .9) * 2.6), 2.6, .4, 2200, .013 + .012 * ch)[:int(4 * SR)])
+save('dark_hole', np.stack(L), peak=.95)
+d = 3.; L = []
+for ch in range(2): t = T(d); L.append(room(1.8 * thud(d, 210, 34, 2.4, 7) + shaped(d, lambda s, q: band(q, 160 * 2 ** (3.4 * min(s, .5)), 1.1) * np.exp(-s * 1.8) * 3 + band(q, 3200, 1.) * np.exp(-s * 11) * 3) + drive(saw(ecurve(t, (0, 30), (.4, 130), (d, 40))) * np.exp(-t * 2), 3) * .6, 2.2, .35, 3800, .013 + .012 * ch)[:int(3.8 * SR)])
+save('dark_free', np.stack(L), peak=.95)
+# quakes: the air is a pane of glass and it breaks
+def glass(d, n, lo, hi, k, spread):
+    x = np.zeros(int(d * SR))
+    for _ in range(n):
+        f = rng.uniform(lo, hi); y = T(min(.5, d)); put(x, (np.sin(2 * np.pi * f * y) + .5 * np.sin(2 * np.pi * f * 1.73 * y)) * np.exp(-y * rng.uniform(k * .5, k * 2)), rng.exponential(spread), rng.uniform(.04, .2))
+    return x
+d = 1.; save('quake_on', room(glass(d, 26, 1800, 7000, 26, .12) + thud(d, 110, 40, 6) * .9 + shaped(d, lambda s, q: band(q, 5000, .8) * np.exp(-s * 22) * 2.4), 1., .28))
+d = 3.; L = []
+for ch in range(2): snap = shaped(d, lambda s, q: band(q, 4600, 1.3) * np.exp(-s * 30) * 7 + band(q, 520 * 2 ** (-1.4 * s), 1.1) * np.exp(-s * 3.2) * 2.6); L.append(room(snap + glass(d, 90, 1400, 9000, 20, .22) * 1.1 + 1.9 * thud(d, 230, 32, 2.2, 8), 2.2, .32, 5200, .013 + .012 * ch)[:int(3.8 * SR)])
+save('quake_hit', np.stack(L), peak=.95)
+d = 4.2; L = []
+for ch in range(2):
+    t = T(d); trem = .55 + .45 * np.sin(2 * np.pi * (11 + ch) * t + 2 * np.sin(5 * t)); x = 2. * thud(d, 150, 24, 1.2, 8) + bp(rng.standard_normal(len(t)), 90, 1.) * trem * np.exp(-t * .9) * 3.2 + bp(rng.standard_normal(len(t)), 900, 1.1) * np.exp(-t * 2.2) * 1.2
+    for _ in range(26): put(x, thud(.4, rng.uniform(160, 420), rng.uniform(60, 130), 14), rng.uniform(.1, 2.8), rng.uniform(.08, .35))
+    L.append(room(x, 2.4, .32, 3000, .013 + .012 * ch)[:int(4.8 * SR)])
+save('quake_slam', np.stack(L), peak=.95)
+d = 5.; L = []
+for ch in range(2): L.append(room(shaped(d, lambda s, q: (band(q, 260 * 2 ** (1.6 * min(s / 1.9, 1)), 1.) * min(s / 1.9, 1) ** 1.6 * 1.6 + (s > 1.85) * (band(q, 1500, 1.4) * np.exp(-(s - 1.85) * 1.2) * 2.6 + band(q, 120, 1.) * np.exp(-(s - 1.85) * 1.6) * 2.6)) * (1 + .3 * np.sin(2 * np.pi * (3 + ch) * s))), 1.8, .28, 5000, .013 + .012 * ch)[:int(5.6 * SR)])
+save('wave', np.stack(L), peak=.95)
+d = 3.; t = T(d); save('dark_loop', loop(drive(np.sin(2 * np.pi * 41 * t) + .6 * np.sin(2 * np.pi * 61.67 * t) + .4 * saw(31 * np.ones(len(t))), 2.) * (.65 + .35 * np.sin(2 * np.pi * 2 * t / 1.)) * .6 + bp(rng.standard_normal(len(t)), 420, .6) * (.6 + .4 * np.sin(2 * np.pi * 3 * t)) * 1.1), True)
+d = 3.; t = T(d); save('quake_loop', loop(bp(rng.standard_normal(len(t)), 75, .7) * (.55 + .45 * np.sin(2 * np.pi * 17 * t)) * 2.6 + (np.sin(2 * np.pi * 1245 * t) + np.sin(2 * np.pi * 1251 * t)) * .05 * (.5 + .5 * np.sin(2 * np.pi * 7 * t)) + bp(rng.standard_normal(len(t)), 2600, .4) * (.5 + .5 * np.sin(2 * np.pi * 23 * t)) * .22), True)

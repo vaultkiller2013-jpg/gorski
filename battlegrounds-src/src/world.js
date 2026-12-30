@@ -44,7 +44,7 @@ export function buildWorld(scene) {
 }
 
 export function buildSign(scene) {
-  const s = new THREE.Group(), g = board(GOJO), k = board(SUKUNA), l = board(LUFFY), b = board(GEAR4), d = board(GEAR5); k.visible = l.visible = b.visible = d.visible = false; s.add(g, k, l, b, d); s.position.set(3.9, 0, .9); s.scale.setScalar(1.25); s.rotation.y = -.85; scene.add(s); s.who = (w) => { g.visible = w === 'gojo'; k.visible = w === 'sukuna'; l.visible = w === 'luffy'; b.visible = w === 'gear4'; d.visible = w === 'gear5'; }; return s;
+  const s = new THREE.Group(), g = board(GOJO), k = board(SUKUNA), l = board(LUFFY), b = board(GEAR4), d = board(GEAR5), t = board(TEACH); t.visible = k.visible = l.visible = b.visible = d.visible = false; s.add(g, k, l, b, d, t); s.position.set(3.9, 0, .9); s.scale.setScalar(1.25); s.rotation.y = -.85; scene.add(s); s.who = (w) => { g.visible = w === 'gojo'; k.visible = w === 'sukuna'; l.visible = w === 'luffy'; b.visible = w === 'gear4'; d.visible = w === 'gear5'; t.visible = w === 'teach'; }; return s;
 }
 const GOJO = ({ head, line }) => {
   head('Hands', '#d8b46a'); line('Grip: point.  Trigger: two fingers.  Both: fist.  None: palm.');
@@ -58,6 +58,18 @@ const GOJO = ({ head, line }) => {
   head('Saw', '#ff6a5c'); line('Lower an arm onto the blade. To grow it back, turn on'); line('Cursed Energy, then press B and Y together.'); line('Press them twice fast to heal in one second.');
   head('Close up', '#d8b46a'); line('Hold the dummy with grip, hit it 3 times with a palm.'); line('With Cursed Energy, a fist that connects has a 1 in 3'); line('chance of a Black Flash.');
   head('Change character', '#9fd0ff'); line('Click either thumbstick.');
+}, TEACH = ({ head, line }) => {
+  head('Hands', '#d8b46a'); line('Grip: claw.  Grip and trigger: fist.  Nothing: open palm.');
+  head('Haki', '#c9a6ff'); line('Y and B together: Armament, on or off.'); line('Y and B twice fast: Conqueror\u2019s Haki.');
+  head('Swap fruits', '#9fd0ff'); line('X and A together: Dark-Dark or Quake-Quake.');
+  head('DARK: Black Vortex', '#b98cff'); line('Reach out and hold grip. They fly into your hand and'); line('their powers are sealed. Hit them with your free hand.');
+  head('DARK: Black Hole', '#b98cff'); line('Throw both open palms down at the ground to swallow'); line('everyone. Throw both hands up for Liberation.');
+  head('DARK: Dark Matter', '#b98cff'); line('Grip with both hands close together until the ball is'); line('big, then push it forward.');
+  head('QUAKE: Air Crack', '#bfeaff'); line('Make a fist until the bubble is full, then punch.');
+  head('QUAKE: Earthquake', '#bfeaff'); line('Punch straight down near the ground.');
+  head('QUAKE: Sea Quake', '#bfeaff'); line('Swing both fists out to your sides.');
+  head('QUAKE: Island Shake', '#bfeaff'); line('Hold both grips to grab the air, then yank it.');
+  head('Dark Quake', '#ffffff'); line('Catch someone with Black Vortex, swap to Quake while'); line('you hold them, then punch.');
 }, LUFFY = ({ head, line }) => {
   head('Hands', '#d8b46a'); line('Both triggers: fist.  Grip or trigger: point.');
   head('Punch', '#ffb02e'); line('Any punch stretches out to whoever you aim at.');
