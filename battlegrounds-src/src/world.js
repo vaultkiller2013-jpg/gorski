@@ -1,5 +1,6 @@
 import * as THREE from 'three';
-import { world, GLOW_GLSL, NOISE_GLSL, HALF, rand, SUN } from './shared.js';
+import { world, NOISE_GLSL, rand, SUN } from './shared.js';
+import { loadCampus } from './campus.js';
 
 export function buildWorld(scene) {
   // Sky: gradient, sun and slow painted clouds.
@@ -15,6 +16,8 @@ export function buildWorld(scene) {
       float n=n3(p*1.2+vec3(uTime*.01,0.,0.))*.6+n3(p*3.)*.28+n3(p*7.)*.12;
       float m=smoothstep(.52,.62,n)*smoothstep(.02,.16,h);
       c=mix(c,mix(vec3(.75,.84,.94),vec3(1.),smoothstep(.55,.72,n)),m*.85);
+      // blue mountains far away
+      float az=atan(d.z,d.x); for(int i=0;i<2;i++){ float q=float(i), r=.115-q*.045+.075*(n3(vec3(cos(az)*(3.+q*2.),sin(az)*(3.+q*2.),q*7.+2.))-.4)+.018*n3(vec3(cos(az)*19.,sin(az)*19.,q*3.)); c=mix(c,mix(vec3(.36,.60,.76),vec3(.20,.46,.56),q)+vec3(.12)*smoothstep(r,-.05,h),smoothstep(r+.002,r-.002,h)); }
       gl_FragColor=vec4(c,1.);
       #include <colorspace_fragment>
     }` }));
@@ -36,57 +39,8 @@ export function buildWorld(scene) {
   const cutU = { value: [new THREE.Vector4(), new THREE.Vector4()] }; // a trench: from xz to xz, then half width, depth of the cut, seed
   const CUT = `uniform vec4 uCut[2]; float trench(vec2 p){ vec2 a=uCut[0].xy,b=uCut[0].zw-a; float t=clamp(dot(p-a,b)/max(dot(b,b),.001),0.,1.); return uCut[1].y*(1.-smoothstep(uCut[1].x*.86,uCut[1].x,length(p-a-b*t))); }`;
   const blobs = { value: [0, 1, 2, 3].map(() => new THREE.Vector4(0, 0, 0, 0)) }; // xz, radius, darkness
-  const top = new THREE.Mesh(new THREE.PlaneGeometry(HALF * 2, HALF * 2).rotateX(-Math.PI / 2), new THREE.ShaderMaterial({
-    uniforms: { ...world, map: { value: tex }, uB: blobs, uCut: cutU },
-    vertexShader: `varying vec3 vW; void main(){ vW=(modelMatrix*vec4(position,1.)).xyz; gl_Position=projectionMatrix*viewMatrix*vec4(vW,1.); }`,
-    fragmentShader: `varying vec3 vW; uniform sampler2D map; uniform vec4 uB[4]; uniform vec4 uS; uniform float uSA; ${GLOW_GLSL} ${CUT}
-    void main(){ vec3 c=texture2D(map,vW.xz*.22).rgb*.8+texture2D(map,vW.zx*.037).rgb*.3;
-      for(int i=0;i<4;i++) c*=1.-uB[i].w*(1.-smoothstep(.15,1.,length(vW.xz-uB[i].xy)/max(uB[i].z,.01)));
-      float cu=trench(vW.xz); c=mix(c,vec3(.13,.075,.04)*(.75+.5*c.g*2.),cu); c*=1.-.6*(smoothstep(.0,.5,cu)-smoothstep(.5,1.,cu));
-      c+=(c*2.+.05)*energyLight(vW,vec3(0.,1.,0.));
-      c*=1.+uSA*.7*exp(-pow((length(vW-uS.xyz)-uS.w)*2.2,2.));
-      gl_FragColor=vec4(c,1.);
-      #include <colorspace_fragment>
-    }` }));
-  out.add(top);
-  const dirt = new THREE.Mesh(new THREE.BoxGeometry(HALF * 2, 1.6, HALF * 2), new THREE.MeshBasicMaterial({ color: 0x6b4a2f }));
-  dirt.position.y = -.81; out.add(dirt);
-
-  // Grass: one draw call. Blades sway in wind, bend toward Blue, flatten away from Red.
-  const blade = [], idx = [];
-  for (let b = 0; b < 4; b++) {
-    const a = b * 1.7 + .3, ox = Math.cos(b * 2.4) * .07, oz = Math.sin(b * 2.4) * .07, s = blade.length / 3;
-    const cx = Math.cos(a) * .013, cz = Math.sin(a) * .013;
-    blade.push(ox - cx, 0, oz - cz, ox + cx, 0, oz + cz, ox - cx * .75, .55, oz - cz * .75, ox + cx * .75, .55, oz + cz * .75, ox, 1, oz);
-    idx.push(s, s + 1, s + 2, s + 1, s + 3, s + 2, s + 2, s + 3, s + 4);
-  }
-  const N = 10000, geo = new THREE.InstancedBufferGeometry(), off = new Float32Array(N * 4);
-  geo.setAttribute('position', new THREE.Float32BufferAttribute(blade, 3)); geo.setIndex(idx);
-  for (let i = 0; i < N; i++) off.set([rand(-HALF + .1, HALF - .1), rand(-HALF + .1, HALF - .1), rand(6.28), rand(.07, .17)], i * 4);
-  geo.setAttribute('inst', new THREE.InstancedBufferAttribute(off, 4)); geo.instanceCount = N;
-  const grass = new THREE.Mesh(geo, new THREE.ShaderMaterial({
-    side: THREE.DoubleSide, uniforms: { ...world, uB: blobs, uCut: cutU },
-    vertexShader: `attribute vec4 inst; uniform float uTime,uSA; uniform vec4 uF[4],uS,uVoid; uniform vec4 uB[4];
-    varying vec3 vC; ${GLOW_GLSL} ${CUT}
-    void main(){ float s=sin(inst.z),c=cos(inst.z); float k=position.y;
-      vec3 p=vec3(position.x*c-position.z*s,k*inst.w,position.x*s+position.z*c); vec3 root=vec3(inst.x,0.,inst.y);
-      vec2 wind=vec2(sin(uTime*1.6+root.x*.5+root.z*.35),cos(uTime*1.3+root.z*.6))*.22+sin(uTime*4.+inst.z*5.)*.06+.12;
-      vec2 bend=wind;
-      for(int i=0;i<4;i++){ vec3 d=uF[i].xyz-root; float l=length(d);
-        float fl=uF[i].w*exp(-l*.55); bend+=normalize(d.xz+.0001)*fl*(1.+.35*sin(uTime*26.+l*7.+inst.z)); }
-      vec3 ds=root-uS.xyz; float ls=length(ds); bend+=normalize(ds.xz+.0001)*uSA*3.*exp(-pow((ls-uS.w)*1.3,2.));
-      float m=length(bend); bend*=min(1.,1.5/max(m,.001)); m=min(m,1.5);
-      p.xz+=bend*k*k*inst.w; p.y*=1.-.28*m*k;
-      vec3 w=root+p*(1.-min(1.,trench(root.xz)*1.4))*(1.-uVoid.w*step(length(root.xz-uVoid.xy),uVoid.z));
-      vec3 col=mix(vec3(.035,.17,.025),vec3(.30,.60,.10),k)*(.8+.4*fract(inst.z*7.3));
-      for(int i=0;i<4;i++) col*=1.-uB[i].w*.8*(1.-smoothstep(.15,1.,length(root.xz-uB[i].xy)/max(uB[i].z,.01)));
-      vC=col+(col*2.5+.04)*energyLight(w,vec3(0.,1.,0.))*(.4+k);
-      gl_Position=projectionMatrix*viewMatrix*vec4(w,1.); }`,
-    fragmentShader: `varying vec3 vC; void main(){ gl_FragColor=vec4(vC,1.);
-      #include <colorspace_fragment>
-    }` }));
-  grass.frustumCulled = false; out.add(grass);
-  return { blobs: blobs.value, cut: cutU.value, out };
+  const ready = loadCampus(out, blobs, cutU, CUT, tex);
+  return { blobs: blobs.value, cut: cutU.value, out, ready };
 }
 
 export function buildSign(scene) {

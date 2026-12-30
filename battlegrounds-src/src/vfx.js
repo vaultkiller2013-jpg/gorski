@@ -8,6 +8,7 @@ const glow = (f) => { const i = f.lastIndexOf('}'); return f.slice(0, i) + ' vec
 
 // ---- particles: camera-facing quads that stretch along their motion --------------------------
 const MAX = 1900;
+const SAND = new THREE.Color(.62, .53, .37);
 export class Particles {
   constructor(scene) {
     const g = new THREE.InstancedBufferGeometry(); g.setAttribute('position', new THREE.Float32BufferAttribute([-1, -1, 0, 1, -1, 0, 1, 1, 0, -1, 1, 0], 3)); g.setIndex([0, 1, 2, 0, 2, 3]);
@@ -61,8 +62,8 @@ export class Particles {
     for (let i = 0; i < count; i++) { const d = randDir(); this.add({ p: d.clone().multiplyScalar(r).add(p0), v: d.multiplyScalar(speed * rand(.5, 1.4)), c: Math.random() < .2 ? WHITE : c, s: size * rand(.5, 1.5), life: life * rand(.6, 1.3), drag: 2.2, st: .05 }); }
   }
   chips(p0, r, count, up, out, to = null) {
-    for (let i = 0; i < count; i++) { const a = rand(6.28), q = Math.sqrt(Math.random()) * r, p = new V3(p0.x + Math.cos(a) * q, .06, p0.z + Math.sin(a) * q), grass = Math.random() < .72;
-      this.add({ p, v: new V3(Math.cos(a) * out * rand(.4, 1.2), up * rand(.4, 1.3), Math.sin(a) * out * rand(.4, 1.2)), c: grass ? CH[(Math.random() * 3) | 0] : DIRT, s: grass ? rand(.007, .013) : rand(.01, .024), s1: .006, kind: 2, g: to ? 0 : 7, life: to ? rand(.8, 1.5) : rand(1.2, 2.4), to, pull: 11, swirl: 6, drag: .7, st: grass ? .02 : .004 }); }
+    for (let i = 0; i < count; i++) { const a = rand(6.28), q = Math.sqrt(Math.random()) * r, p = new V3(p0.x + Math.cos(a) * q, .06, p0.z + Math.sin(a) * q), kind = this.kind ? this.kind(p.x, p.z) : 'grass', grass = kind === 'grass' && Math.random() < .72;
+      this.add({ p, v: new V3(Math.cos(a) * out * rand(.4, 1.2), up * rand(.4, 1.3), Math.sin(a) * out * rand(.4, 1.2)), c: grass ? CH[(Math.random() * 3) | 0] : kind === 'sand' ? SAND : kind === 'stone' ? ROCK : DIRT, s: grass ? rand(.007, .013) : rand(.01, .024), s1: .006, kind: 2, g: to ? 0 : 7, life: to ? rand(.8, 1.5) : rand(1.2, 2.4), to, pull: 11, swirl: 6, drag: .7, st: grass ? .02 : .004 }); }
   }
   // one tongue of cursed energy
   flame(p, v, size, life = .32, c = BLUE, a = 1, thin = 0) { this.add({ p, v, c, s: size * rand(.75, 1.25), s1: size * .5, life: life * rand(.7, 1.3), a, kind: 3 + thin * .45, drag: .8, st: size * 1.3 / Math.max(.3, v.length()) }); }
@@ -197,7 +198,7 @@ export class Scars {
         a*=fade; vec3 col=vec3(.030,.018,.014)*a+(vC.rgb+vec3(.35)*g*g*.5)*g*fade; if(a+g<.01) discard; gl_FragColor=vec4(col,a);
         #include <colorspace_fragment>
       }` })); this.m.frustumCulled = false; this.m.renderOrder = 1; this.m.visible = false; scene.add(this.m); }
-  put(x, z, L, W, dx, dz, kind, c) { if (Math.abs(x) > 15 || Math.abs(z) > 15) return; const i = this.i = (this.i + 1) % MARKS; this.list[i].t = 0; this.aP.setXYZW(i, x, z, L, W); this.aD.setXYZW(i, dx, dz, 0, kind); this.aC.setXYZW(i, c.r, c.g, c.b, Math.random() * 40); this.aP.needsUpdate = this.aC.needsUpdate = true; }
+  put(x, z, L, W, dx, dz, kind, c) { const i = this.i = (this.i + 1) % MARKS; this.list[i].t = 0; this.aP.setXYZW(i, x, z, L, W); this.aD.setXYZW(i, dx, dz, 0, kind); this.aC.setXYZW(i, c.r, c.g, c.b, Math.random() * 40); this.aP.needsUpdate = this.aC.needsUpdate = true; }
   slash(p, d, L, c) { const l = Math.hypot(d.x, d.z); if (l < .2) return; this.put(p.x, p.z, L, .05 + L * .05, d.x / l, d.z / l, 0, c); }
   crack(p, c, r) { const a = Math.random() * 6.28; this.put(p.x, p.z, r, r, Math.cos(a), Math.sin(a), 1, c); }
   update(dt) { let on = false; this.list.forEach((s, i) => { if (s.t > 15) { this.aP.setZ(i, 0); this.aP.setW(i, .0001); return; } s.t += dt; on = true; this.aD.setZ(i, s.t); }); this.m.visible = on; if (on) this.aD.needsUpdate = this.aP.needsUpdate = true; }

@@ -1,5 +1,6 @@
 import * as THREE from 'three';
-import { world, addEnergy, V3, clamp, lerp, rand, randDir, smooth, damp, HALF } from './shared.js';
+import { world, addEnergy, V3, clamp, lerp, rand, randDir, smooth, damp } from './shared.js';
+import { blocked } from './place.js';
 import { Orb3D, BLUE, RED, WHITE } from './vfx.js';
 
 export const PURPLE = new THREE.Color(.56, .1, 1);
@@ -66,7 +67,7 @@ export class Purple {
   fly(dt) {
     const P = this.P, { parts, shocks } = P.fx; let bolt = false;
     this.shots = this.shots.filter((s) => {
-      s.t += dt; if (s.to && s.to.on) s.dir.lerp(_v.copy(s.to.p).sub(s.p).normalize(), damp(14, dt)).normalize(); s.p.addScaledVector(s.dir, (s.purple ? PT.shotSpeed * smooth(-.1, .25, s.t) : 26) * dt); const out = Math.max(Math.abs(s.p.x), Math.abs(s.p.z)) > HALF - .5;
+      s.t += dt; if (s.to && s.to.on) s.dir.lerp(_v.copy(s.to.p).sub(s.p).normalize(), damp(14, dt)).normalize(); s.p.addScaledVector(s.dir, (s.purple ? PT.shotSpeed * smooth(-.1, .25, s.t) : 26) * dt); const out = blocked(s.p);
       if (s.purple) {
         s.r = lerp(s.r, 1.25, damp(4, dt)); if (s.p.y < s.r * .75) { s.p.y = s.r * .75; s.dir.y = Math.max(0, s.dir.y); s.dir.normalize(); } this.pos.copy(s.p); this.o.set(s.p, s.r, 1.4, dt); this.halo(s.p, s.r, dt, 1.2); P.out.flutter = 1; if (s.p.y < 3.2) { const c = this.land.cut; if (!s.cut) { s.cut = true; this.scar = 0; c[0].set(s.p.x, s.p.z, s.p.x, s.p.z); } this.scar = 1; c[0].z = s.p.x; c[0].w = s.p.z; c[1].x = s.r * 1.15; } // the ground it passes over is erased
         if (P.beat) { P.streaks(s.p, s.dir.clone().negate(), PURPLE, 12, 5, 18, .6); if (s.p.y < 3.5) { parts.chips(s.p, 1.6, 14, 7, 4); parts.smoke(_v.set(s.p.x, .3, s.p.z), .6, 2, DUST, 3, .9); } } if ((s.ring -= dt) < 0) { s.ring = .06; shocks.add('ring', s.p, PURPLE, s.r, s.r * 3, .4, s.dir); }

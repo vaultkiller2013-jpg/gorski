@@ -1,5 +1,5 @@
 import * as THREE from 'three';
-import { V3, Q4, clamp, lerp, rand, randDir, smooth, damp, HALF } from './shared.js';
+import { V3, Q4, clamp, lerp, rand, randDir, smooth, damp } from './shared.js';
 import { WHITE, FIRE } from './vfx.js';
 
 // Gear 5: bang your chest three times. Everything he touches acts like a cartoon.
@@ -42,7 +42,7 @@ export class Nika {
   off() { this.drop(); this.on = false; this.n = 0; this.sl.length = 0; this.stars.visible = false; }
 
   // How big you are: the whole play space grows, so the world shrinks around you
-  size(g) { const L = this.L, R = L.rig; if (!R || g === this.G) return; const r = g / this.G, h = this.P.headP; R.position.x = h.x - (h.x - R.position.x) * r; R.position.z = h.z - (h.z - R.position.z) * r; const E = HALF - .5; R.position.x = clamp(R.position.x, -E, E); R.position.z = clamp(R.position.z, -E, E); R.scale.setScalar(g); this.G = g; for (const v of L.bodies()) { v.grow = g; v.fit(v.eyeH || 1.735); } }
+  size(g) { const L = this.L, R = L.rig; if (!R || g === this.G) return; const r = g / this.G, h = this.P.headP; R.position.x = h.x - (h.x - R.position.x) * r; R.position.z = h.z - (h.z - R.position.z) * r; R.scale.setScalar(g); this.G = g; for (const v of L.bodies()) { v.grow = g; v.fit(v.eyeH || 1.735); } }
   giant() { const big = this.goalG === 1; this.goalG = big ? NK.giant : 1; const P = this.P; P.say(big ? 'giant' : 'giant-off'); P.hud.hint(big ? 'Giant' : 'Normal size'); this.fx.sound.play(big ? 'grow' : 'deflate', { vol: 1.8, rate: big ? 1 : .7 }); P.both(1, 600); this.L.steam(P.headP, 20, 3); if (big) P.later(.7, () => { if (!this.on) return; const p = P.headP.clone().setY(.2); P.boomRing(p, PALE, 1.6, 22); this.fx.parts.rocks(p, 2.4, 20, 6); }); }
 
   // The chest. Runs in every gear, so it can turn on and off.
@@ -109,7 +109,7 @@ export class Nika {
       if (e > .02) { const q = M.B.clone().lerp(top, e); q.y += Math.sin(e * Math.PI) * 1.0; const f = e < .6 ? _a.set(0, 1, 0).lerp(dir, e).normalize().clone() : dir, k = 6; this.earth.set(M.B, _up, .42, q, f, .26, { wave: t > .24 ? .05 : 0, time: L.time }); const x = f, z = new V3().crossVectors(x, _up).normalize(), y = new V3().crossVectors(z, x); this.fistM.visible = true; this.fistM.position.copy(q); this.fistM.quaternion.setFromRotationMatrix(_m.makeBasis(x, y, z)); this.fistM.scale.setScalar(k); if (!M.pop) { M.pop = true; parts.rocks(M.B, .8, 12, 5); parts.chips(M.B, .8, 40, 6, 3); sound.play('kong', { p: M.B, vol: 1.3, rate: .9 }); } } else { this.earth.hide(); this.fistM.visible = false; }
       if (t > .24 && !M.hit) { M.hit = true; if (M.D && !M.D.gone) { P.say('mole-hit'); this.smack(M.D, M.D.center.clone(), dir.clone().setY(.55).normalize(), 24, NK.hurt.mole * this.might, 'MOLE PISTOL'); } } if (t > .74) { this.mole = null; this.earth.hide(); this.fistM.visible = false; } }
     // rocket: you are the punch
-    const K = this.rock; if (K) { K.t += dt; L.av.floor = .12 * s; const w = clamp(K.t / K.T), R = L.rig.position, E = HALF - .5; R.copy(K.a).addScaledVector(K.d, K.l * w); R.x = clamp(R.x, -E, E); R.z = clamp(R.z, -E, E); if (P.beat) P.streaks(P.headP.clone().addScaledVector(K.d, .8), K.d.clone().negate(), PEARL, 6, 6, 14, .5); if (w >= 1) { this.rock = null; const D = K.D; if (D && !D.gone) { P.say('rocket-hit'); this.smack(D, D.center.clone(), K.d.clone().setY(.28).normalize(), 36, NK.hurt.rocket * this.might, 'DAWN ROCKET', { w: 2.4 }); } } }
+    const K = this.rock; if (K) { K.t += dt; L.av.air = true; const w = clamp(K.t / K.T), R = L.rig.position; R.copy(K.a).addScaledVector(K.d, K.l * w); if (P.beat) P.streaks(P.headP.clone().addScaledVector(K.d, .8), K.d.clone().negate(), PEARL, 6, 6, 14, .5); if (w >= 1) { this.rock = null; const D = K.D; if (D && !D.gone) { P.say('rocket-hit'); this.smack(D, D.center.clone(), K.d.clone().setY(.28).normalize(), 36, NK.hurt.rocket * this.might, 'DAWN ROCKET', { w: 2.4 }); } } }
     if (this.baj) this.bajrang(dt, hands);
   }
   back(A) { A.s = 'ret'; A.t = 0; A.from = A.F.clone(); A.fire = false; A.twist = false; A.kind = 'pistol'; }

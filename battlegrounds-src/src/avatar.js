@@ -380,7 +380,7 @@ export class Avatar {
       const S = i === 0 ? 'Left' : 'Right', side = i === 0 ? -1 : 1, ankR = this.rest[`bone_${S}Ankle`].p;
       const home = new V3(ankR.x * .92, 0, ankR.z * .5).multiplyScalar(s).applyQuaternion(Qb).add(_d.set(this.hips.x, 0, this.hips.z));
       home.x += this.vel.x * .13; home.z += this.vel.z * .13;
-      if (fl > .05) { ft.pos.copy(home); ft.yaw = this.yaw; ft.t = 1; } // in the air: legs hang
+      if (this.air) { ft.pos.copy(home); ft.yaw = this.yaw; ft.t = 1; } // in the air: legs hang
       const other = this.feet[1 - i], far = Math.hypot(home.x - ft.pos.x, home.z - ft.pos.z), twist = Math.abs(wrap(this.yaw - ft.yaw));
       if (ft.t >= 1 && other.t >= .5 && (far > lerp(.16, .3, clamp(speed / 3)) || twist > .6)) { ft.t = 0; ft.from.copy(ft.pos); ft.fromYaw = ft.yaw; ft.dur = lerp(.3, .17, clamp(speed / 3)); }
       let arc = 0;

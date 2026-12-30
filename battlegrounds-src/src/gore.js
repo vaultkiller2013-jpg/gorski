@@ -164,7 +164,7 @@ export class Gore {
   flow(dt) {
     let n = 0; const T = this.top0, G = this.at; for (const d of this.drops) { d.t += dt; d.v.y -= 9.8 * dt; d.p.addScaledVector(d.v, dt); const on = Math.abs(d.p.x - G.x) < T.x && Math.abs(d.p.z - G.z) < T.z && d.p.y < T.y && d.p.y - d.v.y * dt >= T.y - .02; if (on || d.p.y < .035) { if (d.r > .0045) this.splat(d.p.x, on ? T.y + .004 : .034, d.p.z, d.r * rand(5, 9) * (on ? .6 : 1.25)); continue; } if (d.t > 3) continue; const sp = d.v.length(); _q.setFromUnitVectors(_y, _v.copy(d.v).normalize()); this.dropM.setMatrixAt(n, _m.compose(d.p, _q, _v.set(d.r * .8, d.r * (1 + sp * .22), d.r * .8))); this.drops[n++] = d; }
     this.drops.length = n; this.dropM.count = n; this.dropM.instanceMatrix.needsUpdate = true;
-    for (const S of this.splats) { S.list.forEach((s, i) => { if (s.t > 60) { if (s.x !== undefined) { S.m.setMatrixAt(i, ZERO); s.x = undefined; } return; } s.t += dt; const k = s.r * (1 - (1 - clamp(s.t / .14)) ** 3) * (1 - smooth(50, 60, s.t)); S.m.setMatrixAt(i, _m.compose(_v.set(s.x, s.y, s.z), _q.setFromAxisAngle(_y, s.a), _w.set(k, Math.max(k, .02) * .6, k))); }); S.m.instanceMatrix.needsUpdate = true; }
+    for (const S of this.splats) { let hi = 0; S.list.forEach((s, i) => { if (s.t <= 60) hi = i + 1; if (s.t > 60) { if (s.x !== undefined) { S.m.setMatrixAt(i, ZERO); s.x = undefined; } return; } s.t += dt; const k = s.r * (1 - (1 - clamp(s.t / .14)) ** 3) * (1 - smooth(50, 60, s.t)); S.m.setMatrixAt(i, _m.compose(_v.set(s.x, s.y, s.z), _q.setFromAxisAngle(_y, s.a), _w.set(k, Math.max(k, .02) * .6, k))); }); S.m.count = hi; S.m.visible = hi > 0; S.m.instanceMatrix.needsUpdate = true; }
   }
 
   // ---- cutting ---------------------------------------------------------------------------------------

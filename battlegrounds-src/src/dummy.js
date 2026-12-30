@@ -1,5 +1,6 @@
 import * as THREE from 'three';
-import { world, GLOW_GLSL, SUN, HALF, V3, clamp, rand, smooth, Q4 } from './shared.js';
+import { bump, keep, near } from './place.js';
+import { world, GLOW_GLSL, SUN, V3, clamp, rand, smooth, Q4 } from './shared.js';
 
 // Straw training dummy: a small ragdoll that stands itself back up.
 const P = { head: [0, 1.66, 0], neck: [0, 1.43, 0], pel: [0, .93, 0], shL: [-.21, 1.38, 0], shR: [.21, 1.38, 0], elL: [-.46, 1.30, .02], elR: [.46, 1.30, .02],
@@ -131,8 +132,7 @@ export class Dummy {
     for (let i = 0; i < p.length; i++) {
       const v = _v.copy(p[i]).sub(o[i]).multiplyScalar(.9985); if (v.length() > .5) v.setLength(.5);
       o[i].copy(p[i]); p[i].add(v).addScaledVector(f[i], h * h); if (this.stiff < .5) p[i].y -= 9.8 * h * h;
-      for (const ax of ['x', 'z']) { const L = HALF - .25; if (Math.abs(p[i][ax]) > L) { // unseen wall keeps it on the field
-        const v = (p[i][ax] - o[i][ax]) * 120; p[i][ax] = Math.sign(p[i][ax]) * L; o[i][ax] = p[i][ax] + v * .3 / 120; if (Math.abs(v) > 7 && this.onWall) this.onWall(p[i], ax, Math.abs(v)); } }
+      if (this.close) { const x = p[i].x, y = p[i].y, z = p[i].z, hit = bump(p[i], this.close, this.r[i] * .7); if (hit) { const ax = hit.toLowerCase(), was = { x, y, z }[ax], u = (was - o[i][ax]) * 120; o[i][ax] = p[i][ax] + u * .3 / 120; if (ax === 'y') { o[i].x += (p[i].x - o[i].x) * .22; o[i].z += (p[i].z - o[i].z) * .22; if (u < -4 && this.onLand) this.onLand(p[i], -u); } else if (Math.abs(u) > 7 && this.onWall) this.onWall(p[i], ax, Math.abs(u), hit !== ax); } }
       move += v.length();
     }
     if (this.stiff > 0) {
@@ -145,7 +145,7 @@ export class Dummy {
       for (const [a, b, L] of this.s) { _w.copy(p[b]).sub(p[a]); const l = _w.length() || .001, e = (l - L) / l * .5; p[a].addScaledVector(_w, e); p[b].addScaledVector(_w, -e); }
       for (const [a, b, L] of LIMITS) { const A = p[at[a]], B = p[at[b]]; _w.copy(B).sub(A); const l = _w.length() || .001; if (l < L) { const e = (l - L) / l * .5; A.addScaledVector(_w, e); B.addScaledVector(_w, -e); } }
       for (let i = 0; i < p.length; i++) {
-        const r = this.r[i]; if (p[i].y < r && p[i].y > -.5 && Math.abs(p[i].x) < HALF && Math.abs(p[i].z) < HALF) {
+        const r = this.r[i]; if (p[i].y < r && p[i].y > -.5) {
           const vy = o[i].y - p[i].y; if (it === 0 && vy > .03 && this.onLand) this.onLand(p[i], vy * 120);
           p[i].y = r; if (it === 0) { o[i].y = r - Math.min(0, -vy) * -.25; o[i].x += (p[i].x - o[i].x) * .22; o[i].z += (p[i].z - o[i].z) * .22; }
         }
@@ -156,7 +156,7 @@ export class Dummy {
 
   update(dt, playerPos) {
     this.acc = this.frozen ? 0 : Math.min(this.acc + dt, .05); let sp = 0; // frozen: held mid-moment, and any blow it takes lands when it is let go
-    while (this.acc >= 1 / 120) { sp = this.step(1 / 120); this.acc -= 1 / 120; this._sp = sp; }
+    this.close = near(this.center.x, this.center.z, 5); while (this.acc >= 1 / 120) { sp = this.step(1 / 120); this.acc -= 1 / 120; this._sp = sp; }
     this.f.forEach((f) => f.set(0, 0, 0));
     if (this.pin) { // hangs upright from the hand that holds it
       const [x, y, z] = this.P[names[this.pin.k]], t = Math.atan2(playerPos.x - this.p[at.pel].x, playerPos.z - this.p[at.pel].z); this.face += Math.atan2(Math.sin(t - this.face), Math.cos(t - this.face)) * Math.min(1, dt * 6);
@@ -169,9 +169,9 @@ export class Dummy {
     else if (this.frozen) this.rest = 0; else if (this.state === 'down') {
       this.rest = (this._sp || 0) < .5 ? this.rest + dt : 0;
       if (this.lame) this.rest = Math.min(this.rest, 1); if (this.stun > 0) { this.stun -= dt; this.rest = 0; }
-      if (this.rest > 1.1 && !this.dead && Math.hypot(this.center.x - playerPos.x, this.center.z - playerPos.z) > 9 && this.onReturn) this.onReturn();
+      if (this.rest > 1.1 && !this.dead && (this.p[at.pel].y > 1.4 || Math.hypot(this.center.x - playerPos.x, this.center.z - playerPos.z) > 9) && this.onReturn) this.onReturn();
       else if (this.rest > 1.3) { const q = this.p[at.pel]; this.state = 'rise'; this.stiff = .01;
-        this.base.set(clamp(q.x, -HALF + 1, HALF - 1), 0, clamp(q.z, -HALF + 1, HALF - 1)); this.face = Math.atan2(playerPos.x - this.base.x, playerPos.z - this.base.z); }
+        this.base.set(q.x, 0, q.z); keep(this.base, .6); this.face = Math.atan2(playerPos.x - this.base.x, playerPos.z - this.base.z); }
     } else if (this.state === 'rise') { this.stiff = Math.min(1, this.stiff + dt * .75); if (this.stiff >= 1) this.state = 'stand'; }
     if (this.center.y < -9 || !isFinite(this.center.y)) this.reset();
     if (this.mend > 0 && (this.mend -= dt) <= 0 && !this.dead) this.whole();

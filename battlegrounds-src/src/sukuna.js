@@ -1,5 +1,6 @@
 import * as THREE from 'three';
-import { world, addEnergy, NOISE_GLSL, V3, Q4, clamp, lerp, rand, randDir, smooth, damp, HALF } from './shared.js';
+import { world, addEnergy, NOISE_GLSL, V3, Q4, clamp, lerp, rand, randDir, smooth, damp } from './shared.js';
+import { blocked } from './place.js';
 import { RED, WHITE, FIRE } from './vfx.js';
 import { halve } from './split.js';
 
@@ -138,8 +139,8 @@ export class Sukuna {
   // Everything that has been sent flying.
   fly(dt) {
     const P = this.P, { parts, shocks, sound } = P.fx; this.flights = this.flights.filter((f) => {
-      f.t += dt; const p = f.s.p, big = f.kind > 0, L = HALF + 4; if (f.t > .75 || Math.abs(p.x) > L || Math.abs(p.z) > L) { f.s.off = true; return false; }
-      if (p.y - Math.abs(f.ax.y) * f.half < .15 && Math.abs(p.x) < HALF && Math.abs(p.z) < HALF) { if (big ? P.beat : Math.random() < .5) { parts.chips(p, big ? .4 : .15, big ? 5 : 2, 2.6, 1.2); if (big && Math.random() < .5) parts.smoke(_v.set(p.x, .15, p.z), .15, 1, DUST, 1, .3); } if (p.y < .02 && !big) { f.s.off = true; return false; } }
+      f.t += dt; const p = f.s.p, big = f.kind > 0, solid = blocked(p, 4); if (f.t > .75 || solid) { f.s.off = true; return false; }
+      if (p.y - Math.abs(f.ax.y) * f.half < .15) { if (big ? P.beat : Math.random() < .5) { parts.chips(p, big ? .4 : .15, big ? 5 : 2, 2.6, 1.2); if (big && Math.random() < .5) parts.smoke(_v.set(p.x, .15, p.z), .15, 1, DUST, 1, .3); } if (p.y < .02 && !big) { f.s.off = true; return false; } }
       if (big && f.kind < 3 && P.beat) { addEnergy(p, RED, .6, 2, -1); this.sl.add(p.clone().addScaledVector(f.d, -.25), f.ax, f.half * rand(.7, .95), f.half * .06, .16, { tone: .5, bulge: 0, bend: 0 }); parts.sparks(_v.copy(p).addScaledVector(f.ax, rand(-1, 1) * f.half * .8), 1, 1, 4, .007, .3); if (!f.scar || f.t - f.scar > .055) { const low = p.y - Math.abs(f.ax.y) * f.half; if (low < .5) { f.scar = f.t; P.fx.scars.slash(p, f.d, f.half * .55, RED); } } }
       let stop = false; P.each((D) => { if (stop || D.gone || f.hit?.includes(D)) return;
         if (!big) { if (D.near(p).d > .2 && D.near(_v.copy(p).addScaledVector(f.d, -ST.speed * dt * .5)).d > .2) return; stop = true; this.marks(p, f.d, 1 + (Math.random() < .5)); if (D.dead) return; D.dot = (D.dot || 0) + ST.barrage; if (P.clock - (D.dotAt || 0) > .26) { D.dotAt = P.clock; P.hit(D.dot); D.dot = 0; } D.cut(p.clone(), f.ax, f.d, P.fx); D.flash(RED, .22); D.shove(p, f.d, .7); sound.play('flesh_cut', { p, vol: .35, rate: rand(1.3, 1.8), gap: .09 }); if (P.log.at(-1)?.e !== 'dismantle-hit') P.say('dismantle-hit'); return; }
@@ -197,7 +198,7 @@ export class Sukuna {
   burn(dt) {
     const P = this.P, { parts, shocks, sound } = P.fx; this.arrows = this.arrows.filter((a) => { a.t += dt; a.p.addScaledVector(a.d, ST.arrowSpeed * dt); this.bow.set(a.p, a.d, 1, 1.3 + a.t, .3); addEnergy(a.p, FIRE, 4, 9, -2.4); P.out.flutter = 1;
       if (P.beat) { for (let n = 0; n < 7; n++) parts.flame(a.p.clone().addScaledVector(randDir(), .35).addScaledVector(a.d, rand(-1.4, .2)), a.d.clone().multiplyScalar(-rand(1, 4)).add(_v.set(0, rand(.4, 1.6), 0)), rand(.12, .28), .42, Math.random() < .4 ? LAVA : FIRE, 1, .15); P.streaks(a.p, a.d.clone().negate(), EMBER, 5, 3, 14, .5); parts.smoke(a.p, .2, 1, SMOKE, .8, .7); if (a.p.y < 2.6) parts.chips(a.p, .9, 5, 4, 2.5); } if ((a.ring -= dt) < 0) { a.ring = .06; shocks.add('ring', a.p, FIRE, .3, 2, .35, a.d); }
-      let hit = a.p.y < .15 || a.t > 1.1 || Math.max(Math.abs(a.p.x), Math.abs(a.p.z)) > HALF - .5; for (const D of P.foes) if (!D.gone && !D.dead && D.center.distanceTo(a.p) < 1.1) hit = true; if (!hit) return true; this.blaze(a.p.clone(), a.k); return false; });
+      let hit = a.p.y < .15 || a.t > 1.1 || blocked(a.p); for (const D of P.foes) if (!D.gone && !D.dead && D.center.distanceTo(a.p) < 1.1) hit = true; if (!hit) return true; this.blaze(a.p.clone(), a.k); return false; });
   }
   blaze(p, k) { // where the arrow lands: a pillar of fire
     const P = this.P, { parts, shocks, sound } = P.fx; p.y = Math.max(p.y, .6); P.say('arrow-boom'); sound.play('fire_boom', { vol: 1.9 }); P.both(1, 600); P.boomRing(p, FIRE, 1.7, 20); shocks.add('flash', p, EMBER, 1, 8, .5); shocks.add('shell', p, FIRE, .2, 6, .6); shocks.add('shell', p, LAVA, .2, 11, 1); shocks.add('disc', p, FIRE, .4, 16, 1.1); parts.outflow(p, .3, EMBER, 220, 17, .026, 1); parts.chips(p, 4, 120, 9, 7); parts.rocks(p, 2, 24, 8); for (let n = 0; n < 90; n++) parts.flame(p.clone().addScaledVector(randDir(), .4), randDir().multiplyScalar(rand(2, 9)).add(_v.set(0, 2, 0)), rand(.25, .6), .7, Math.random() < .4 ? LAVA : FIRE, 1, .1);
