@@ -27,10 +27,10 @@ export class Hud {
       g.fillStyle = '#101820'; g.beginPath(); g.roundRect(6, 64, W - 12, 56, 14); g.fill(); const bar = (k, col) => { if (k > .002) { g.fillStyle = col; g.beginPath(); g.roundRect(14, 72, (W - 28) * k, 40, 8); g.fill(); } }; bar(Q.slow, '#f4ead0'); bar(hp, hp > .5 ? '#4fc44a' : hp > .22 ? '#f0ad2c' : '#e2382f'); t.needsUpdate = true; }
     B.m.visible = !D.gone; const top = D.state === 'down' ? D.center.y + .75 : D.p[0].y + .42; B.m.position.lerp(_v.set(D.center.x, Math.max(.8, top), D.center.z), Math.min(1, dt * 14)); B.face(cam); B.m.scale.setScalar(clamp(B.m.position.distanceTo(cam) / 5, 1, 2.6));
   }
-  update(dt, cam, flat) {
+  update(dt, cam, flat, k = 1) {
     for (const Q of this.bars) this.health(Q, dt, cam);
     for (const q of this.nums) { if (q.t > 1) { q.l.m.visible = false; continue; } q.t += dt * q.slow; q.l.m.position.y += dt * (1.1 - q.t * .8); q.l.face(cam); q.l.m.scale.setScalar(q.big * (1 + .6 * Math.max(0, 1 - q.t * 9)) * clamp(q.l.m.position.distanceTo(cam) / 5, 1, 2.6)); q.l.m.material.opacity = clamp((1 - q.t) * 3); }
-    this.tipT -= dt; const T = this.tip; T.m.visible = this.tipT > 0; if (T.m.visible) { T.m.position.copy(cam).addScaledVector(flat, 1.5); T.m.position.y = cam.y - .28; T.face(cam); T.m.material.opacity = clamp(this.tipT * 2.5); }
+    this.tipT -= dt; const T = this.tip; T.m.visible = this.tipT > 0; if (T.m.visible) { T.m.position.copy(cam).addScaledVector(flat, 1.5 * k); T.m.position.y = cam.y - .28 * k; T.m.scale.setScalar(k); T.face(cam); T.m.material.opacity = clamp(this.tipT * 2.5); }
   }
 }
 const _v = new V3();

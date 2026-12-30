@@ -1,7 +1,7 @@
 import * as THREE from 'three';
 import { V3, clamp } from './shared.js';
 
-export const WHO = [{ id: 'gojo', name: 'Gojo', line: 'Blue, Red, Purple, Infinite Void', col: '#58b4ff' }, { id: 'sukuna', name: 'Sukuna', line: 'Dismantle, Cleave, Flame Arrow', col: '#ff4a3c' }, { id: 'luffy', name: 'Luffy', line: 'Gum-Gum, Haki, Gears 2 to 4', col: '#ffb02e' }];
+export const WHO = [{ id: 'gojo', name: 'Gojo', line: 'Blue, Red, Purple, Infinite Void', col: '#58b4ff' }, { id: 'sukuna', name: 'Sukuna', line: 'Dismantle, Cleave, Flame Arrow', col: '#ff4a3c' }, { id: 'luffy', name: 'Luffy', line: 'Gum-Gum, Haki, Gears 2 to 5', col: '#ffb02e' }];
 const W = 1.9, H = 1.0, PX = 1500;
 // The character screen inside VR: point at a card and pull the trigger, or touch it.
 export class Menu {
@@ -15,7 +15,7 @@ export class Menu {
     WHO.forEach((w, i) => { const n = WHO.length, cw = (X - 80 - 30 * (n - 1)) / n, x = 40 + i * (cw + 30), y = 126, ch = Y - 166, sel = this.now === w.id; g.save(); g.beginPath(); g.roundRect(x, y, cw, ch, 28); g.clip(); g.fillStyle = '#0c131c'; g.fillRect(x, y, cw, ch); const im = this.pics[i]; if (im.complete && im.naturalWidth) { const s = Math.max(cw / im.naturalWidth, ch / im.naturalHeight), iw = im.naturalWidth * s; g.drawImage(im, x + (cw - iw) / 2, y, iw, im.naturalHeight * s); } g.fillStyle = '#0c131cd9'; g.fillRect(x, y + ch - 142, cw, 142); g.restore();
       g.lineWidth = this.over === i ? 12 : 6; g.strokeStyle = this.over === i ? '#ffd479' : w.col; g.beginPath(); g.roundRect(x, y, cw, ch, 28); g.stroke(); g.fillStyle = '#fff'; g.font = 'bold 60px sans-serif'; g.fillText(w.name + (sel ? ' (you)' : ''), x + cw / 2, y + ch - 94); g.font = '28px sans-serif'; g.fillStyle = '#d5dfe8'; g.fillText(w.line, x + cw / 2, y + ch - 38); }); this.t.needsUpdate = true;
   }
-  show(v, head, flat) { this.on = v; this.m.visible = v; this.dot.visible = false; this.over = -1; this.block = [true, true]; this.touching = true; if (!v) return; this.m.position.copy(head).addScaledVector(flat, 1.25); this.m.position.y = head.y - .08; this.m.rotation.set(0, Math.atan2(head.x - this.m.position.x, head.z - this.m.position.z), 0); this.m.updateMatrixWorld(true); this.draw(); }
+  show(v, head, flat, k = 1) { this.on = v; this.m.visible = v; this.dot.visible = false; this.over = -1; this.block = [true, true]; this.touching = true; if (!v) return; this.m.position.copy(head).addScaledVector(flat, 1.25 * k); this.m.position.y = head.y - .08 * k; this.m.scale.setScalar(k); this.dot.scale.setScalar(k); this.m.rotation.set(0, Math.atan2(head.x - this.m.position.x, head.z - this.m.position.z), 0); this.m.updateMatrixWorld(true); this.draw(); }
   // Takes the triggers while it is open, and until they are let go after.
   input(hands, tips) {
     if (this.on) { let over = -1, at = null, go = false; hands.forEach((h, i) => { const inv = this.m.matrixWorld.clone().invert(), o = tips[i].clone().applyMatrix4(inv), d = new V3(0, -1, 0).applyQuaternion(h.q).transformDirection(inv); let p = null, touch = false; if (Math.abs(o.z) < .05) { p = o; touch = true; } else if (d.z * o.z < 0) p = o.clone().addScaledVector(d, -o.z / d.z); if (!p || Math.abs(p.x) > W / 2 || Math.abs(p.y) > H / 2) return; const k = p.y < H / 2 - .15 ? clamp(Math.floor((p.x / W + .5) * WHO.length), 0, WHO.length - 1) : -1; if (!go) { over = k; at = p; } if (k >= 0 && (h.trigger > .5 && !this.block[i] || touch && !this.touching)) { go = true; over = k; } this.touching = touch; });

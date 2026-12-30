@@ -31,6 +31,10 @@ A VR anime powers game in the browser. **Play:** https://vaultkiller2013-jpg.git
   - **Kong Gun**: pull a fist back and hold it while the arm squeezes in, then punch. **Leo Bazooka**: both fists. **Culverin**: circle the fist first, and it turns corners. **King Kong Gun**: blow into the fist first.
   - **Kong Gatling**: press A twice with a fist. **Rhino Schneider**: B by itself. **Bounce**: A with open hands, again in the air.
   - **Snakeman**: hold a fist on the ground. Punches chase people, a full charge is King Cobra and A twice is Black Mamba.
+- **Gear 5**: turn on Haki, then bang a fist on your chest 3 times. Do it again to turn it off.
+  - **Dawn Pistol**: fist behind your back, then punch. **Star Gun**: circle the fist first. **Dawn Rocket**: both fists, and you fly at them. **Dawn Gatling**: A twice with a fist.
+  - **Dawn Cymbal**: open hands wide, then clap. **Mole Pistol**: slam a fist on the ground. **Dawn Whip**: B by itself.
+  - **Lightning**: reach up open-handed, grab, throw. **Giant**: blow into your fist. **Bajrang Gun**: hold a fist overhead until it is full, then swing it down.
 
 ### Playing as Sukuna
 

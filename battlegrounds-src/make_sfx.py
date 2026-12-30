@@ -377,3 +377,45 @@ d = 2.; t = T(d); L = []
 for ch in range(2): L.append(room(1.5 * thud(d, 260, 44, 3, 7) + shaped(d, lambda s, q: band(q, 2600 * 2 ** (-3 * s), 1.3) * np.exp(-s * 16) * 5 + band(q, 420, 1.1) * np.exp(-s * 5) * 1.8) + .5 * sum(np.sin(2 * np.pi * np.cumsum(ecurve(t, (0, q * 2.6), (.06, q), (d, q * .8))) / SR) * np.exp(-t * k) for q, k in ((98, 5), (203, 7), (331, 10))), 1.8, .35, 4200, .012 + .011 * ch)[:int(2.8 * SR)])
 save('kong', np.stack(L), peak=.95)
 d = .8; t = T(d); save('bounce', room(drive(sweep(ecurve(t, (0, 92), (.08, 300), (.5, 170), (d, 150)) * (1 + .06 * np.sin(2 * np.pi * 19 * t))) * np.exp(-t * 6), 3) + .8 * thud(d, 190, 60, 11) + shaped(d, lambda s, q: band(q, 2200, 1.) * np.exp(-s * 14) * 2), .7, .22))
+
+# ---------------- Gear 5 ----------------
+def bp(x, c, w): return np.fft.irfft(np.fft.rfft(x) * band(np.fft.rfftfreq(len(x), 1 / SR), c, w), len(x))
+def drum(d, f, k=7, skin=.5): t = T(d); return np.sin(2 * np.pi * np.cumsum(ecurve(t, (0, f * 2.1), (.05, f * 1.1), (d, f))) / SR) * np.exp(-t * k) + skin * bp(rng.standard_normal(len(t)), f * 7, .8) * np.exp(-t * 38) * 2
+def put(x, y, at, g=1.): i = int(at * SR); n = min(len(y), len(x) - i); x[i:i + n] += y[:n] * g
+# a swinging hand drum: low, low-high, high, rolled over and over
+def groove(d, bpm=120, dens=1):
+    x = np.zeros(int(d * SR)); b = 60 / bpm
+    for k in range(int(round(d / (b * 2)))):
+        o = k * b * 2
+        for at, f, g in ((0, 66, 1.), (.66, 98, .55), (1, 66, .85), (1.33, 131, .5), (1.66, 98, .6)): put(x, drum(.6, f, 8), o + at * b, g)
+        if dens > 1: put(x, drum(.3, 196, 16, .9), o + .33 * b, .4); put(x, drum(.3, 196, 16, .9), o + 1.83 * b, .35)
+    return x
+save('drums_loop', groove(4.), True, .6)
+def ha(d, f, seed=0):                                             # one "ha", a breathy cartoon voice
+    t = T(d); v = saw(f * (1 + .05 * np.exp(-t * 20)) * np.ones(len(t))) * np.minimum(1, t * 60) * np.exp(-t * 9); br = rng.standard_normal(len(t)) * np.exp(-t * 26)
+    return sum(bp(v * .9 + br * .5, q, w) * g for q, w, g in ((780, .28, 1.6), (1250, .22, 1.2), (2700, .2, .7), (3500, .2, .4)))
+def laugh(n, f0): x = np.zeros(int((n * .17 + .6) * SR)); [put(x, ha(.24, f0 * (1.18 - .035 * k + .05 * (k % 2))), k * .165, 1 - k * .05) for k in range(n)]; return x
+save('laugh', room(laugh(9, 255), 1.2, .25))
+d = 5.0; L = []
+for ch in range(2):
+    t = T(d); x = np.zeros(len(t)); put(x, thud(1.6, 160, 36, 3, 7), 0, 1.8); g = groove(4., 133, 2); put(x, g, .1, .9); x += .25 * sum(np.sin(2 * np.pi * f * t * (1 + .002 * ch)) for f in (392, 494, 587, 784, 988)) * curve(t, (0, 0), (.03, 1), (1., .5), (3, 0), (d, 0)); x += shaped(d, lambda s, q: band(q, 5200 * 2 ** (-.8 * s), .7) * np.exp(-s * 2.4) * 1.6); L.append(room(x, 2., .3, 5000, .012 + .011 * ch)[:int(5.6 * SR)])
+save('gear5', np.stack(L), peak=.95)
+save('chest', room(1.5 * drum(.9, 62, 6) + .8 * thud(.9, 150, 48, 8), .9, .28))
+d = .7; t = T(d); save('boing', room(drive(np.sin(2 * np.pi * np.cumsum(ecurve(t, (0, 150), (.05, 420), (.7, 230)) * (1 + .22 * np.sin(2 * np.pi * 13 * t) * np.exp(-t * 3))) / SR) * np.exp(-t * 5.5), 2) + .3 * np.sin(2 * np.pi * np.cumsum(ecurve(t, (0, 700), (.7, 380)) * (1 + .22 * np.sin(2 * np.pi * 13 * t))) / SR) * np.exp(-t * 8), .5, .18))
+d = 1.6; t = T(d); x = np.zeros(len(t))
+for k, f in enumerate((1568, 1976, 2349, 3136, 2637, 3520)): y = T(.8); put(x, np.sin(2 * np.pi * f * y) * np.exp(-y * 7) + .4 * np.sin(2 * np.pi * f * 2.76 * y) * np.exp(-y * 14), k * .07, .5)
+save('star', room(x, 1.2, .35))
+d = 3.2; t = T(d); x = sum(np.sin(2 * np.pi * f * t + rng.uniform(0, 6)) * np.exp(-t * k) for f, k in zip(rng.uniform(320, 7800, 46), rng.uniform(1.2, 4.5, 46))) * .09 + shaped(d, lambda s, q: band(q, 6200, .5) * np.exp(-s * 2.2) * 2.4) + 1.3 * thud(d, 150, 45, 5, 7)
+save('cymbal', room(x, 1.6, .25))
+def bolt(d, k): return shaped(d, lambda s, q: band(q, 3400 * 2 ** (-1.6 * s), .5) * np.exp(-s * k) * (rng.random(len(q)) ** 2 * 2 + .2))
+save('zap', room(bolt(1.2, 5) * 1.5 + drive(saw(ecurve(T(1.2), (0, 900), (1.2, 70)) * (1 + .3 * np.sign(np.sin(2 * np.pi * 47 * T(1.2))))) * np.exp(-T(1.2) * 6), 3) * .5, 1., .25))
+d = 3.6; L = []
+for ch in range(2): x = bolt(d, 9) * 2.4 + shaped(d, lambda s, q: band(q, 210 * 2 ** (-.5 * s), .8) * np.exp(-s * 1.4) * (1 + .7 * np.sin(2 * np.pi * (5 + ch) * s + 3 * np.sin(2.3 * s))) * 2.6) + 1.6 * thud(d, 200, 34, 3, 7); L.append(room(x, 2.4, .35, 3800, .013 + .012 * ch)[:int(4.6 * SR)])
+save('thunder', np.stack(L), peak=.95)
+d = 1.7; t = T(d); f = ecurve(t, (0, 70), (d, 330)); save('grow', room(drive(saw(f * (1 + .06 * np.sin(2 * np.pi * 11 * t))), 2) * curve(t, (0, 0), (.1, .6), (1.4, 1), (d, 0)) * .6 + shaped(d, lambda s, q: band(q, 500 * 2 ** (1.5 * s), .8) * (.3 + s)) * 1.2, .8, .25))
+d = 5.5; t = T(d); L = []
+for ch in range(2):
+    x = 2.2 * thud(d, 230, 24, 1.3, 9) + shaped(d, lambda s, q: band(q, 1900 * 2 ** (-1.7 * s), 1.4) * np.exp(-s * 3) * 4 + band(q, 130, 1.) * np.exp(-s * .9) * 3) + .3 * sum(np.sin(2 * np.pi * q * t) * np.exp(-t * 1.6) for q in (49, 73.5, 98, 147))
+    for b in (.5, 1., 1.5, 1.75): put(x, thud(1.5, 150, 34, 3, 6), b, .9 - b * .3)
+    L.append(room(x, 3.4, .4, 3400, .014 + .013 * ch)[:int(7 * SR)])
+save('bajrang', np.stack(L), peak=.97)

@@ -27,7 +27,7 @@ export class Dummy {
     this.s = STICKS.filter(Boolean).map((k) => { const [a, b] = k.split('-').map((n) => at[n]); return [a, b, this.p[a].distanceTo(this.p[b])]; });
     this.max = 1000; this.hp = 1000; this.dead = false; this.gone = false; this.deadT = 0; this.wait = false; this.state = 'stand'; this.stiff = 1; this.rest = 0; this.acc = 0; this.base = home.clone(); this.center = new V3(); this.onLand = null; this.parts = []; this.build(scene, opt);
   }
-  build(scene) {
+  build(scene) { const G = this.grp = new THREE.Group(); G.matrixAutoUpdate = false; scene.add(G); scene = G;
     const mat = (map, col = 0xffffff) => new THREE.ShaderMaterial({
       uniforms: { ...world, map: { value: map }, uCol: { value: new THREE.Color(col) }, uHit: this.hit, uHitC: this.hitC, uSun: { value: SUN } },
       vertexShader: `varying vec2 vUv; varying vec3 vN,vW; void main(){ vUv=uv; vN=normalize(mat3(modelMatrix)*normal); vW=(modelMatrix*vec4(position,1.)).xyz; gl_Position=projectionMatrix*viewMatrix*vec4(vW,1.); }`,
@@ -85,6 +85,14 @@ export class Dummy {
     return J;
   }
   flash(color, v = 1) { this.hitC.value.set(color.r ** 2, color.g ** 2, color.b ** 2); this.hit.value = Math.max(this.hit.value, v); }
+  // Cartoon squash and stretch: springs along n, or lies flat as a plate for a while.
+  squash(n, amt) { if (this.toon?.hold > 0) return; this.toon = { n: n.clone().normalize(), a: amt, t: 0, hold: 0 }; }
+  flat(n, secs) { this.toon = { n: n.clone().normalize(), a: .93, t: 0, hold: secs }; }
+  wobble(dt) {
+    const T = this.toon, M = this.avatar ? this.avatar.uni.uSq.value : this.grp.matrix; if (!T) return; T.t += dt; const q = T.t - T.hold; if (q > .9 || this.gone) { this.toon = null; M.identity(); if (this.grp) this.grp.updateMatrixWorld(true); return; }
+    const k = Math.max(.06, 1 - T.a * (q < 0 ? 1 : Math.exp(-5 * q) * Math.cos(20 * q))), b = 1 / Math.sqrt(Math.max(.25, k)), d = k - b, { x, y, z } = T.n, c = T.n.y > .8 ? this.p[at.pel].clone().setY(0) : this.center; M.set(b + d * x * x, d * x * y, d * x * z, 0, d * x * y, b + d * y * y, d * y * z, 0, d * x * z, d * y * z, b + d * z * z, 0, 0, 0, 0, 1);
+    const o = c.clone().applyMatrix4(M); M.setPosition(c.x - o.x, c.y - o.y, c.z - o.z); if (this.grp) this.grp.updateMatrixWorld(true);
+  }
   knock() { this.state = 'down'; this.stiff = 0; this.rest = 0; this.pin = null; }
 
   // Distance from a hand to the body, and the joint it would take hold of.
@@ -167,7 +175,7 @@ export class Dummy {
     } else if (this.state === 'rise') { this.stiff = Math.min(1, this.stiff + dt * .75); if (this.stiff >= 1) this.state = 'stand'; }
     if (this.center.y < -9 || !isFinite(this.center.y)) this.reset();
     if (this.mend > 0 && (this.mend -= dt) <= 0 && !this.dead) this.whole();
-    this.draw(dt);
+    this.draw(dt); this.wobble(dt);
   }
   draw() {
     const X = new V3(), Y = new V3(), Z = new V3(), M = new THREE.Matrix4(), side = X.copy(this.p[at.shR]).sub(this.p[at.shL]).normalize().clone();

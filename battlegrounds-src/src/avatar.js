@@ -9,7 +9,7 @@ const MIRROR_X = -4.5;                         // mirror plane, along the left o
 const VERT = /* glsl */`
 #include <common>
 #include <skinning_pars_vertex>
-uniform float uTime,uMirrorX,uFlutter,uLift; uniform vec3 uSwing; uniform vec4 uF[4];
+uniform mat4 uSq; uniform float uTime,uMirrorX,uFlutter,uLift; uniform vec3 uSwing; uniform vec4 uF[4];
 attribute float cloth,arm,skinp;
 #ifdef BIG
 uniform vec4 uRub[2];
@@ -35,7 +35,7 @@ void main(){ vA=vec2(arm,skinp); vP=position;
   #ifdef BIG
   { float g=arm>0.?uRub[1].w:uRub[0].w; w+=normalize(sn+vec3(1e-5))*(g+.012*sin(uTime*31.+position.y*20.)*step(.001,g)); } // swells as it is squeezed
   #endif
-  vW=w; vN=n; vUv=uv;
+  w=(uSq*vec4(w,1.)).xyz; vW=w; vN=n; vUv=uv;
   if(uMirrorX>-90.){ w.x=2.*uMirrorX-w.x; }
   gl_Position=projectionMatrix*viewMatrix*vec4(w,1.);
 }`;
@@ -50,7 +50,7 @@ vec3 rubber(vec3 c,float skin,float hk,vec3 n,vec3 v,float rim){
   if(hk>.001){ vec3 b=vec3(.004,.004,.007)+vec3(.010,.008,.017)*smoothstep(.0,.5,dot(n,uSun)); b+=vec3(.55,.52,.66)*smoothstep(.90,.975,s)+vec3(.035,.030,.055)*smoothstep(.80,.95,up)+vec3(.06,.025,.10)*rim*1.3; c=mix(c,b,hk*skin); }
   return c; }`;
 const FRAG = /* glsl */`
-uniform sampler2D map,shade; uniform vec3 uSun,uCam,uAura,uTone; uniform float uMirrorX,uKeep,uVT,uHoleG; uniform vec4 uHole; uniform vec4 uArm[2],uVoid,uWound[16],uWoundD[16]; varying vec2 vUv; varying vec3 vN,vW,vP; varying vec2 vA; ${GLOW_GLSL} ${NOISE_GLSL}
+uniform sampler2D map,shade; uniform vec3 uSun,uCam,uAura,uTone; uniform float uMirrorX,uKeep,uVT,uHoleG,uNika; uniform vec4 uHole; uniform vec4 uArm[2],uVoid,uWound[16],uWoundD[16]; varying vec2 vUv; varying vec3 vN,vW,vP; varying vec2 vA; ${GLOW_GLSL} ${NOISE_GLSL}
 #if defined(RUBBER) || defined(SKIN) || defined(BIG)
 ${RUBBER_GLSL}
 #endif
@@ -72,6 +72,9 @@ void main(){
   vec3 v=normalize(cam-vW); if(dot(n,v)<0.) n=-n;
   float l=smoothstep(.02,.12,dot(n,uSun));
   vec3 c=mix(texture2D(shade,vUv).rgb*vec3(.86,.9,1.05),texture2D(map,vUv).rgb,l);
+  #ifdef NIKA
+  if(uNika>.5&&vA.y<.5){ float g=dot(texture2D(map,vUv).rgb,vec3(.33)); c=NIKA>1?mix(vec3(.10,.03,.20),vec3(.24,.08,.42),l)*(.6+g):vec3(.93,.92,.97)*mix(.62,1.,l)*(.72+.28*smoothstep(.0,.18,g)); }
+  #endif
   #ifdef CUT
   { vec3 q=texture2D(map,vUv).rgb; if(max(q.r,max(q.g,q.b))<.008) discard; } // torn edges and gaps in the straw
   #endif
@@ -172,7 +175,7 @@ export class Avatar {
     this.look = look; this.eye = look.eye; this.opt = opt; this.scene = scene;
     this.root = root; scene.add(root); root.updateMatrixWorld(true);
     this.bones = {}; this.rest = {}; this.head = []; this.mirror = [];
-    this.uni = opt.uni || { uSwing: { value: new V3() }, uFlutter: { value: 0 }, uLift: { value: 0 }, uCam: { value: new V3() }, uAura: { value: new V3() }, uTone: { value: new V3(...look.tone) }, uSun: { value: SUN }, uArm: { value: [new THREE.Vector4(9, 9, 0, 0), new THREE.Vector4(9, 9, 0, 0)] }, uLeg: { value: [new THREE.Vector4(9, 9, 0, 0), new THREE.Vector4(9, 9, 0, 0)] }, uNeck: { value: [new THREE.Vector4(9, 9, 0, 0), new THREE.Vector4(9, 9, 0, 0)] }, uKeep: { value: 0 }, uRub: { value: [new THREE.Vector4(), new THREE.Vector4()] }, uPink: { value: 0 }, uHole: { value: new THREE.Vector4() }, uHoleG: { value: 0 }, uWound: { value: Array.from({ length: 16 }, () => new THREE.Vector4(0, -9, 0, 0)) }, uWoundD: { value: Array.from({ length: 16 }, () => new THREE.Vector4(1, 0, 0, 0)) } }; this.mirrorX = MIRROR_X;
+    this.uni = opt.uni || { uSwing: { value: new V3() }, uFlutter: { value: 0 }, uLift: { value: 0 }, uCam: { value: new V3() }, uAura: { value: new V3() }, uTone: { value: new V3(...look.tone) }, uSun: { value: SUN }, uArm: { value: [new THREE.Vector4(9, 9, 0, 0), new THREE.Vector4(9, 9, 0, 0)] }, uLeg: { value: [new THREE.Vector4(9, 9, 0, 0), new THREE.Vector4(9, 9, 0, 0)] }, uNeck: { value: [new THREE.Vector4(9, 9, 0, 0), new THREE.Vector4(9, 9, 0, 0)] }, uKeep: { value: 0 }, uRub: { value: [new THREE.Vector4(), new THREE.Vector4()] }, uPink: { value: 0 }, uNika: { value: 0 }, uSq: { value: new THREE.Matrix4() }, uHole: { value: new THREE.Vector4() }, uHoleG: { value: 0 }, uWound: { value: Array.from({ length: 16 }, () => new THREE.Vector4(0, -9, 0, 0)) }, uWoundD: { value: Array.from({ length: 16 }, () => new THREE.Vector4(1, 0, 0, 0)) } }; this.mirrorX = MIRROR_X;
     const meshes = [];
     root.traverse((o) => {
       if (o.isBone) { this.bones[o.name] = o; this.rest[o.name] = { p: o.getWorldPosition(new V3()), q: o.getWorldQuaternion(new Q4()), l: o.quaternion.clone() }; }
@@ -185,7 +188,7 @@ export class Avatar {
       m.geometry.setAttribute('cloth', new THREE.BufferAttribute(w, 1));
       m.geometry.setAttribute('soft', softNormals(m.geometry));
       if (/Top|Big/.test(src.name)) this._arms(m, src); if (/Big/.test(src.name)) this.big = m; if (leg) { this._legs(m); (this.legs ||= []).push(m); } if (face) this._neck(m);
-      const make = (mirrorX, extra) => new THREE.ShaderMaterial({ defines: { ...(opt.wounds ? { WOUNDS: 1 } : {}), ...(/Suk_Top/.test(src.name) ? { HOLE: 1 } : {}), ...(/Luf_Top|G4_Top/.test(src.name) ? { RUBBER: 1 } : /Luf_Skin/.test(src.name) ? { SKIN: 1 } : {}), ...(/Luf_(Top|Hat)/.test(src.name) ? { CUT: 1 } : {}), ...(/G4_Cloud/.test(src.name) ? { CLOUD: 1 } : /G4_Big/.test(src.name) ? { BIG: 1, BOUND: 1 } : /G4_(Top|Leg)/.test(src.name) ? { BOUND: 1 } : {}) },
+      const make = (mirrorX, extra) => new THREE.ShaderMaterial({ defines: { ...(opt.wounds ? { WOUNDS: 1 } : {}), ...(/Suk_Top/.test(src.name) ? { HOLE: 1 } : {}), ...(/Luf_Top|G4_Top/.test(src.name) ? { RUBBER: 1 } : /Luf_Skin/.test(src.name) ? { SKIN: 1 } : {}), ...(/Luf_(Top|Hat)/.test(src.name) ? { CUT: 1 } : {}), ...(/Luf_(Top|Hair|Bottom)/.test(src.name) ? { NIKA: 1 } : /Luf_Sash/.test(src.name) ? { NIKA: 2 } : {}), ...(/G4_Cloud/.test(src.name) ? { CLOUD: 1 } : /G4_Big/.test(src.name) ? { BIG: 1, BOUND: 1 } : /G4_(Top|Leg)/.test(src.name) ? { BOUND: 1 } : {}) },
         vertexShader: VERT, fragmentShader: FRAG, side: THREE.DoubleSide, ...extra,
         uniforms: { ...world, ...this.uni, map: { value: src.map }, shade: { value: /Eye/.test(src.name) ? src.map : shades[kind] }, uArm: leg ? this.uni.uLeg : face ? this.uni.uNeck : this.uni.uArm, uMirrorX: { value: mirrorX } },
       });
@@ -263,7 +266,7 @@ export class Avatar {
   }
 
   // Fit Gojo's height to the player's real eye height.
-  fit(eyeHeight) { this.eyeH = eyeHeight; this.scale = clamp(eyeHeight / this.eye.y, .62, 1.2); this.root.scale.setScalar(this.scale); }
+  fit(eyeHeight) { this.eyeH = eyeHeight; this.scale = clamp(eyeHeight / this.eye.y, .62, 1.2) * (this.grow || 1); this.root.scale.setScalar(this.scale); }
 
   setWorld(name, q, p) {
     const b = this.bones[name];

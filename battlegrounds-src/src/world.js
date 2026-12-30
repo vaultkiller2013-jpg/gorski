@@ -90,7 +90,7 @@ export function buildWorld(scene) {
 }
 
 export function buildSign(scene) {
-  const s = new THREE.Group(), g = board(GOJO), k = board(SUKUNA), l = board(LUFFY), b = board(GEAR4); k.visible = l.visible = b.visible = false; s.add(g, k, l, b); s.position.set(3.9, 0, .9); s.scale.setScalar(1.25); s.rotation.y = -.85; scene.add(s); s.who = (w) => { g.visible = w === 'gojo'; k.visible = w === 'sukuna'; l.visible = w === 'luffy'; b.visible = w === 'gear4'; }; return s;
+  const s = new THREE.Group(), g = board(GOJO), k = board(SUKUNA), l = board(LUFFY), b = board(GEAR4), d = board(GEAR5); k.visible = l.visible = b.visible = d.visible = false; s.add(g, k, l, b, d); s.position.set(3.9, 0, .9); s.scale.setScalar(1.25); s.rotation.y = -.85; scene.add(s); s.who = (w) => { g.visible = w === 'gojo'; k.visible = w === 'sukuna'; l.visible = w === 'luffy'; b.visible = w === 'gear4'; d.visible = w === 'gear5'; }; return s;
 }
 const GOJO = ({ head, line }) => {
   head('Hands', '#d8b46a'); line('Grip: point.  Trigger: two fingers.  Both: fist.  None: palm.');
@@ -118,6 +118,7 @@ const GOJO = ({ head, line }) => {
   head('Gear 2', '#ff9aa8'); line('Hold your fist on the ground. Do it again to stop.');
   head('Gear 3', '#ffb02e'); line('Bring your fist to your mouth and hold it there to blow.'); line('Works on either hand. Blow again to shrink it.');
   head('Gear 4', '#ff5470'); line('Turn on Haki, then put your forearm across your mouth'); line('and bite it. This board then shows the Gear 4 moves.');
+  head('Gear 5', '#ffffff'); line('Turn on Haki, then bang a fist on your chest 3 times.');
   head('Saw', '#ff6a5c'); line('Lost arms grow back by themselves.');
   head('Change character', '#9fd0ff'); line('Click either thumbstick.');
 }, GEAR4 = ({ head, line }) => {
@@ -130,6 +131,21 @@ const GOJO = ({ head, line }) => {
   head('Rhino Schneider', '#ff5470'); line('Press B by itself to kick with both feet.');
   head('Bounce', '#c9a6ff'); line('With open hands, press A to jump where you look.'); line('Press it again in the air to keep going.');
   head('Snakeman', '#ff9aa8'); line('Hold your fist on the ground. Punches chase people'); line('around corners. Do it again to go back.'); line('Hold a full 3 seconds for King Cobra, or press A twice'); line('with a fist for Black Mamba.');
+  head('Change character', '#9fd0ff'); line('Click either thumbstick.');
+}, GEAR5 = ({ head, line }) => {
+  const W = '#ffffff', Y = '#ffd23c';
+  head('Gear 5', W); line('Bang your chest 3 times again to turn it off.');
+  head('Dawn Pistol', Y); line('Put one fist behind your back, hold it, then punch.');
+  head('Star Gun', Y); line('Circle one fist until it buzzes, pull it back, then punch.');
+  head('Dawn Rocket', Y); line('Both fists behind your back, then punch with both.'); line('You fly at them.');
+  head('Dawn Gatling', Y); line('Make a fist and press A twice.');
+  head('Dawn Cymbal', Y); line('Open hands wide apart, then clap. Giant hands squash'); line('whoever you look at flat.');
+  head('Mole Pistol', Y); line('Slam a fist on the ground. The ground punches them.');
+  head('Dawn Whip', Y); line('Press B by itself for a spinning kick.');
+  head('Lightning', Y); line('Reach up with an open hand and grab. Then throw it.');
+  head('Giant', Y); line('Hold your fist to your mouth and blow.'); line('Blow again to shrink.');
+  head('Bajrang Gun', '#c98bff'); line('Hold a fist up over your head until it fills the sky,'); line('then swing it down.');
+  head('Bounce', '#c9a6ff'); line('With open hands, press A to jump. Again in the air.');
   head('Change character', '#9fd0ff'); line('Click either thumbstick.');
 }, SUKUNA = ({ head, line }) => {
   head('Hands', '#d8b46a'); line('Trigger: two fingers.  Grip: flat hand.  Both: fist.');

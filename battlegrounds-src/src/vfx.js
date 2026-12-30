@@ -18,7 +18,7 @@ export class Particles {
       vertexShader: `attribute vec4 iP,iV,iC; attribute vec2 iS; varying vec2 vQ,vS; varying vec4 vC; varying float vK;
       void main(){ vQ=position.xy; vS=iS; vC=iC; vK=iV.w; vec4 c=viewMatrix*vec4(iP.xyz,1.); if(vK>2.5&&vK<3.48&&iP.w>.05) vC.a*=smoothstep(.25,1.3,-c.z); /* big flames thin out up close */ vec3 v=(viewMatrix*vec4(iV.xyz,0.)).xyz;
         float l=length(v.xy); vec2 ax=l>.0001?v.xy/l:vec2(1.,0.); float st=min(length(v),1.2);
-        c.xy+=ax*position.x*(iP.w+st)+vec2(-ax.y,ax.x)*position.y*iP.w; gl_Position=projectionMatrix*c; }`,
+        c.xy+=ax*position.x*(iP.w+st)+vec2(-ax.y,ax.x)*position.y*iP.w; gl_Position=projectionMatrix*c; }`.replaceAll('iP.w', 'W').replace('vQ=position.xy;', 'vQ=position.xy; float Z=length(viewMatrix[0].xyz), W=iP.w*Z;').replace('min(length(v),1.2)', 'min(length(v),1.2*Z)'),
       // vK: 0 = glowing spark, 1 = soft smoke, 2 = solid chip (torn grass, dirt)
       fragmentShader: `varying vec2 vQ,vS; varying vec4 vC; varying float vK; ${NOISE_GLSL}
       void main(){ float r=length(vQ); float a;
@@ -115,7 +115,7 @@ export class Arcs {
 // ---- the energy sphere shared by Blue (spin inward) and Red (burst outward) --------------------
 const sphere = new THREE.SphereGeometry(1, 40, 28), quad = new THREE.PlaneGeometry(2, 2), ring = new THREE.RingGeometry(.02, 1, 72, 1);
 // vG fades a glow out as it nears the ground, so it never shows a cut line
-const BB = `varying vec2 vQ; varying float vG; void main(){ vQ=position.xy; vec4 c=modelViewMatrix*vec4(0.,0.,0.,1.); float s=length(modelMatrix[0].xyz); c.xy+=position.xy*s; vG=((transpose(mat3(viewMatrix))*(c.xyz-viewMatrix[3].xyz)).y-.05)/(.25+s*.3); gl_Position=projectionMatrix*c; }`;
+const BB = `varying vec2 vQ; varying float vG; void main(){ vQ=position.xy; vec4 c=modelViewMatrix*vec4(0.,0.,0.,1.); float s=length(modelViewMatrix[0].xyz); c.xy+=position.xy*s; vG=((transpose(mat3(viewMatrix))*(c.xyz-viewMatrix[3].xyz)).y-.05)/(.25+s*.3); gl_Position=projectionMatrix*c; }`;
 export class Orb3D {
   constructor(scene, color, dir, kind = dir > 0 ? 0 : 1) { // kind: 0 Blue, 1 Red, 2 Purple
     this.g = new THREE.Group(); this.g.visible = false; scene.add(this.g);
@@ -215,7 +215,7 @@ export class Shade {
 // ---- sound: files made by make_sfx.py, placed where they happen --------------------------------------
 const ONE = ['blue_form', 'blue_grab', 'blue_throw', 'blue_end', 'red_charge', 'red_burst', 'red_fizzle', 'clash', 'dummy_hit', 'dummy_land',
   'punch_wind', 'dummy_grab', 'palm_hit', 'palm_launch', 'max_ready', 'max_push', 'max_sweep', 'max_end', 'maxred_charge', 'maxred_burst',
-  'ce_on', 'ce_off', 'purple_charge', 'flick', 'purple_shot', 'purple_nuke', 'ko', 'black_flash', 'saw_cut', 'heal_bone', 'heal_flesh', 'heal_cloth', 'void_cast', 'void_break', 'slash', 'cleave', 'flesh_cut', 'rip', 'fire_lit', 'fire_smash', 'fire_shot', 'fire_boom', 'slash2', 'slash3', 'thump', 'heal_fast', 'shrine_cast', 'shrine_rise', 'heart_rip', 'world_cut', 'stretch', 'whip', 'snap', 'rubber_hit', 'giant_hit', 'drill', 'inflate', 'deflate', 'gear2', 'haki_on', 'conqueror', 'observe', 'gear4', 'squeeze', 'kong', 'bounce'], LOOPS = ['squeeze_loop', 'steam_loop', 'gatling_loop', 'hawk_loop', 'shrine_loop', 'heart_beat', 'fire_loop', 'blue_gather', 'blue_pull', 'max_blue', 'ce_loop', 'purple_loop', 'saw_loop', 'void_loop'];
+  'ce_on', 'ce_off', 'purple_charge', 'flick', 'purple_shot', 'purple_nuke', 'ko', 'black_flash', 'saw_cut', 'heal_bone', 'heal_flesh', 'heal_cloth', 'void_cast', 'void_break', 'slash', 'cleave', 'flesh_cut', 'rip', 'fire_lit', 'fire_smash', 'fire_shot', 'fire_boom', 'slash2', 'slash3', 'thump', 'heal_fast', 'shrine_cast', 'shrine_rise', 'heart_rip', 'world_cut', 'stretch', 'whip', 'snap', 'rubber_hit', 'giant_hit', 'drill', 'inflate', 'deflate', 'gear2', 'haki_on', 'conqueror', 'observe', 'gear4', 'squeeze', 'kong', 'bounce', 'gear5', 'chest', 'laugh', 'boing', 'star', 'cymbal', 'zap', 'thunder', 'grow', 'bajrang'], LOOPS = ['drums_loop', 'squeeze_loop', 'steam_loop', 'gatling_loop', 'hawk_loop', 'shrine_loop', 'heart_beat', 'fire_loop', 'blue_gather', 'blue_pull', 'max_blue', 'ce_loop', 'purple_loop', 'saw_loop', 'void_loop'];
 export class Sound {
   constructor() {
     this.buf = {}; this.loops = {}; this.last = {}; this.log = [];
