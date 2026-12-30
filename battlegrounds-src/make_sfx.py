@@ -358,3 +358,22 @@ d = 3.5; t = T(d); r = 26; ph = (t * r) % 1; kn = np.floor(t * r).astype(int); v
 x = var * (np.sin(2 * np.pi * 105 * pit * ph / r * (1 + 2 * np.exp(-ph * 9))) * np.exp(-ph * 4) * 1.1 + shaped(d, lambda s, q: band(q, 1500, 1.1)) * np.exp(-ph * 7) * 1.7) + shaped(d, lambda s, q: band(q, 700 * 2 ** (.6 * np.sin(2 * np.pi * 4 * s)), .6)) * .6
 save('gatling_loop', loop(drive(x, 1.6), .3), True, .8)
 d = 4.0; t = T(d); save('hawk_loop', loop(fire(d, 1.5) * 1.1 + crackle(d, lambda q: 30 + 0 * q, 900, 6000, .012) * .8), True, .8)
+
+# ---------------- Gear 4 ----------------
+# the bite, the breath, the muscles filling, three drum hits and a roar of steam
+d = 4.0; t = T(d); L = []
+for ch in range(2):
+    f = ecurve(t, (0, 48), (1.1, 190), (1.3, 60), (d, 38)); x = drive(saw(f * (1 + .05 * np.sin(2 * np.pi * 15 * t))), 2.4) * curve(t, (0, 0), (.1, .3), (1.1, .9), (1.35, .15), (d, 0)) * .7
+    x += shaped(d, lambda s, q: (s < 1.2) * band(q, 700 * 2 ** (1.8 * s), .9) * (.4 + s) * 1.2 + (s >= 1.15) * (band(q, 4200, 1.2) * np.exp(-(s - 1.15) * 1.3) * 2.6 + band(q, 300, 1.2) * np.exp(-(s - 1.15) * 2.2) * 2))
+    for b, g in ((1.15, 1.5), (1.45, 1.0), (1.72, 1.1), (1.98, 1.3)): i = int(b * SR); h = thud(1.4, 170, 40, 3.2, 7) * g; x[i:i + len(h)] += h[:len(x) - i]
+    L.append(room(x, 2.2, .35, 4600, .013 + .012 * ch)[:int(4.8 * SR)])
+save('gear4', np.stack(L), peak=.95)
+# squeeze: a fist being packed into its own arm
+d = .8; t = T(d); f = ecurve(t, (0, 210), (d, 62)) * (1 + .07 * np.sin(2 * np.pi * 21 * t)); g = np.maximum(0, saw(ecurve(t, (0, 60), (d, 18)))) ** 2
+save('squeeze', room((drive(saw(f) * (.4 + g), 3) * .7 + shaped(d, lambda s, q: band(q, 1500 * 2 ** (-1.6 * s), .6)) * (.3 + g) * 1.1) * curve(t, (0, 0), (.03, 1), (.6, .8), (d, 0)) + .7 * thud(d, 140, 50, 8), .5, .2))
+d = 3.; t = T(d); w = .6 + .4 * np.sin(2 * np.pi * 6 * t); save('squeeze_loop', loop(drive(np.sin(2 * np.pi * 66 * t) + .5 * np.sin(2 * np.pi * 99.5 * t) + .3 * saw(33 * np.ones(len(t))), 2) * w * .6 + shaped(d, lambda s, q: band(q, 900, .5) * (.5 + .5 * np.sin(2 * np.pi * 6 * s)) + .3 * band(q, 5200, .7)) * .5), True, .75)
+# kong: the cannon goes off
+d = 2.; t = T(d); L = []
+for ch in range(2): L.append(room(1.5 * thud(d, 260, 44, 3, 7) + shaped(d, lambda s, q: band(q, 2600 * 2 ** (-3 * s), 1.3) * np.exp(-s * 16) * 5 + band(q, 420, 1.1) * np.exp(-s * 5) * 1.8) + .5 * sum(np.sin(2 * np.pi * np.cumsum(ecurve(t, (0, q * 2.6), (.06, q), (d, q * .8))) / SR) * np.exp(-t * k) for q, k in ((98, 5), (203, 7), (331, 10))), 1.8, .35, 4200, .012 + .011 * ch)[:int(2.8 * SR)])
+save('kong', np.stack(L), peak=.95)
+d = .8; t = T(d); save('bounce', room(drive(sweep(ecurve(t, (0, 92), (.08, 300), (.5, 170), (d, 150)) * (1 + .06 * np.sin(2 * np.pi * 19 * t))) * np.exp(-t * 6), 3) + .8 * thud(d, 190, 60, 11) + shaped(d, lambda s, q: band(q, 2200, 1.) * np.exp(-s * 14) * 2), .7, .22))

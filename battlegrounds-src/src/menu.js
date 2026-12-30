@@ -1,7 +1,7 @@
 import * as THREE from 'three';
 import { V3, clamp } from './shared.js';
 
-export const WHO = [{ id: 'gojo', name: 'Gojo', line: 'Blue, Red, Purple, Infinite Void', col: '#58b4ff' }, { id: 'sukuna', name: 'Sukuna', line: 'Dismantle, Cleave, Flame Arrow', col: '#ff4a3c' }, { id: 'luffy', name: 'Luffy', line: 'Gum-Gum, Haki, Gear 2, Gear 3', col: '#ffb02e' }];
+export const WHO = [{ id: 'gojo', name: 'Gojo', line: 'Blue, Red, Purple, Infinite Void', col: '#58b4ff' }, { id: 'sukuna', name: 'Sukuna', line: 'Dismantle, Cleave, Flame Arrow', col: '#ff4a3c' }, { id: 'luffy', name: 'Luffy', line: 'Gum-Gum, Haki, Gears 2 to 4', col: '#ffb02e' }];
 const W = 1.9, H = 1.0, PX = 1500;
 // The character screen inside VR: point at a card and pull the trigger, or touch it.
 export class Menu {

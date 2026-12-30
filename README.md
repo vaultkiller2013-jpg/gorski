@@ -25,7 +25,12 @@ A VR anime powers game in the browser. **Play:** https://vaultkiller2013-jpg.git
 - **Conqueror's Haki**: B and Y together. **Observation Haki**: point straight up right in front of your eye and hold.
 - **Gear 2**: hold a fist on the ground, again to stop. **Gear 3**: hold a fist at your mouth to blow it up, again to shrink it. Works on either hand.
 - **Gum Gum Gatling**: press A twice with a fist out, in normal form or Gear 2.
+- Only fists punch or throw. The longer you hold a stretched fist back, the faster it goes, up to 3 seconds.
 - Lost arms grow back by themselves after a few seconds.
+- **Gear 4**: turn on Haki, then put your forearm across your mouth and bite it. It lasts 2 minutes, then rests for 15 seconds. Bite again to leave early.
+  - **Kong Gun**: pull a fist back and hold it while the arm squeezes in, then punch. **Leo Bazooka**: both fists. **Culverin**: circle the fist first, and it turns corners. **King Kong Gun**: blow into the fist first.
+  - **Kong Gatling**: press A twice with a fist. **Rhino Schneider**: B by itself. **Bounce**: A with open hands, again in the air.
+  - **Snakeman**: hold a fist on the ground. Punches chase people, a full charge is King Cobra and A twice is Black Mamba.
 
 ### Playing as Sukuna
 

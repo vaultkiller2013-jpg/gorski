@@ -90,7 +90,7 @@ export function buildWorld(scene) {
 }
 
 export function buildSign(scene) {
-  const s = new THREE.Group(), g = board(GOJO), k = board(SUKUNA), l = board(LUFFY); k.visible = l.visible = false; s.add(g, k, l); s.position.set(3.9, 0, .9); s.scale.setScalar(1.25); s.rotation.y = -.85; scene.add(s); s.who = (w) => { g.visible = w === 'gojo'; k.visible = w === 'sukuna'; l.visible = w === 'luffy'; }; return s;
+  const s = new THREE.Group(), g = board(GOJO), k = board(SUKUNA), l = board(LUFFY), b = board(GEAR4); k.visible = l.visible = b.visible = false; s.add(g, k, l, b); s.position.set(3.9, 0, .9); s.scale.setScalar(1.25); s.rotation.y = -.85; scene.add(s); s.who = (w) => { g.visible = w === 'gojo'; k.visible = w === 'sukuna'; l.visible = w === 'luffy'; b.visible = w === 'gear4'; }; return s;
 }
 const GOJO = ({ head, line }) => {
   head('Hands', '#d8b46a'); line('Grip: point.  Trigger: two fingers.  Both: fist.  None: palm.');
@@ -107,8 +107,8 @@ const GOJO = ({ head, line }) => {
 }, LUFFY = ({ head, line }) => {
   head('Hands', '#d8b46a'); line('Both triggers: fist.  Grip or trigger: point.');
   head('Punch', '#ffb02e'); line('Any punch stretches out to whoever you aim at.');
-  head('Gum Gum Pistol', '#ffb02e'); line('Put one hand behind your back to stretch it, then punch.');
-  head('Gum Gum Bazooka', '#ffb02e'); line('Both hands behind your back, then throw them forward.');
+  head('Gum Gum Pistol', '#ffb02e'); line('Put one fist behind your back to stretch it, then punch.'); line('The longer you hold it, the faster it goes.');
+  head('Gum Gum Bazooka', '#ffb02e'); line('Both fists behind your back, then throw them forward.');
   head('Gum Gum Rifle', '#ffb02e'); line('Circle one hand until it buzzes, pull it behind your back,'); line('then punch. Whoever you hit spins with your fist.');
   head('Gum Gum Gatling', '#ffb02e'); line('Make a fist and press A twice. Not in Gear 3.');
   head('Haki', '#c9a6ff'); line('Press X and A together. Your arms harden and hit harder.');
@@ -117,7 +117,19 @@ const GOJO = ({ head, line }) => {
   head('Observation Haki', '#ff6a5c'); line('Point straight up right in front of your eye and hold.');
   head('Gear 2', '#ff9aa8'); line('Hold your fist on the ground. Do it again to stop.');
   head('Gear 3', '#ffb02e'); line('Bring your fist to your mouth and hold it there to blow.'); line('Works on either hand. Blow again to shrink it.');
+  head('Gear 4', '#ff5470'); line('Turn on Haki, then put your forearm across your mouth'); line('and bite it. This board then shows the Gear 4 moves.');
   head('Saw', '#ff6a5c'); line('Lost arms grow back by themselves.');
+  head('Change character', '#9fd0ff'); line('Click either thumbstick.');
+}, GEAR4 = ({ head, line }) => {
+  head('Gear 4: Boundman', '#ff5470'); line('Lasts 2 minutes, then rests for 15 seconds.'); line('Bite your arm again to leave early.');
+  head('Kong Gun', '#ff5470'); line('Pull one fist back and hold it. The arm squeezes in and'); line('swells up. Then punch. Longer holds hit faster and'); line('harder, up to 3 seconds. A ring tells you it is full.');
+  head('Leo Bazooka', '#ff5470'); line('The same with both fists at once.');
+  head('Culverin', '#ff5470'); line('Circle one fist until it buzzes, pull it back, then punch.'); line('It turns corners in the air to find its target.');
+  head('King Kong Gun', '#ff5470'); line('Hold your fist to your mouth to blow it up, pull it back,'); line('then punch.');
+  head('Kong Gatling', '#ff5470'); line('Make a fist and press A twice.');
+  head('Rhino Schneider', '#ff5470'); line('Press B by itself to kick with both feet.');
+  head('Bounce', '#c9a6ff'); line('With open hands, press A to jump where you look.'); line('Press it again in the air to keep going.');
+  head('Snakeman', '#ff9aa8'); line('Hold your fist on the ground. Punches chase people'); line('around corners. Do it again to go back.'); line('Hold a full 3 seconds for King Cobra, or press A twice'); line('with a fist for Black Mamba.');
   head('Change character', '#9fd0ff'); line('Click either thumbstick.');
 }, SUKUNA = ({ head, line }) => {
   head('Hands', '#d8b46a'); line('Trigger: two fingers.  Grip: flat hand.  Both: fist.');
