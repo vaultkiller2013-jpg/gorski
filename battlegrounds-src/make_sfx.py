@@ -451,3 +451,7 @@ for ch in range(2): L.append(room(shaped(d, lambda s, q: (band(q, 260 * 2 ** (1.
 save('wave', np.stack(L), peak=.95)
 d = 3.; t = T(d); save('dark_loop', loop(drive(np.sin(2 * np.pi * 41 * t) + .6 * np.sin(2 * np.pi * 61.67 * t) + .4 * saw(31 * np.ones(len(t))), 2.) * (.65 + .35 * np.sin(2 * np.pi * 2 * t / 1.)) * .6 + bp(rng.standard_normal(len(t)), 420, .6) * (.6 + .4 * np.sin(2 * np.pi * 3 * t)) * 1.1), True)
 d = 3.; t = T(d); save('quake_loop', loop(bp(rng.standard_normal(len(t)), 75, .7) * (.55 + .45 * np.sin(2 * np.pi * 17 * t)) * 2.6 + (np.sin(2 * np.pi * 1245 * t) + np.sin(2 * np.pi * 1251 * t)) * .05 * (.5 + .5 * np.sin(2 * np.pi * 7 * t)) + bp(rng.standard_normal(len(t)), 2600, .4) * (.5 + .5 * np.sin(2 * np.pi * 23 * t)) * .22), True)
+d = 1.3; x = np.zeros(int(d * SR))
+for k in range(34):                                                  # iron links rattling out
+    f = rng.uniform(1500, 3600); y = T(.16); put(x, sum(np.sin(2 * np.pi * f * r * y) * g for r, g in ((1, 1), (1.51, .7), (2.27, .5), (3.1, .3))) * np.exp(-y * rng.uniform(28, 60)), min(1.05, k * .021 + rng.uniform(0, .012) + (k > 26) * .12), rng.uniform(.15, .5) * (1.6 if k > 30 else 1))
+save('chain', room(x + .5 * thud(d, 130, 50, 9), .7, .22))

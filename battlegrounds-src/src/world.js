@@ -57,18 +57,22 @@ const GOJO = ({ head, line }) => {
   head('Infinite Void', '#b9c8ff'); line('Press B by itself. Press B again to end it early.');
   head('Saw', '#ff6a5c'); line('Lower an arm onto the blade. To grow it back, turn on'); line('Cursed Energy, then press B and Y together.'); line('Press them twice fast to heal in one second.');
   head('Close up', '#d8b46a'); line('Hold the dummy with grip, hit it 3 times with a palm.'); line('With Cursed Energy, a fist that connects has a 1 in 3'); line('chance of a Black Flash.');
-  head('Change character', '#9fd0ff'); line('Click either thumbstick.');
+  head('Change character', '#9fd0ff'); line('Click either thumbstick.'); head('Crouch', '#9fd0ff'); line('Hold the right thumbstick down. Let go to stand.');
 }, TEACH = ({ head, line }) => {
   head('Hands', '#d8b46a'); line('Grip: claw.  Grip and trigger: fist.  Nothing: open palm.');
   head('Haki', '#c9a6ff'); line('Y and B together: Armament, on or off.'); line('Y and B twice fast: Conqueror\u2019s Haki.');
+  head('Crouch', '#9fd0ff'); line('Hold the right thumbstick down. Let go to stand.');
   head('Swap fruits', '#9fd0ff'); line('X and A together: Dark-Dark or Quake-Quake.');
   head('DARK: Black Vortex', '#b98cff'); line('Reach out and hold grip. They fly into your hand and'); line('their powers are sealed. Hit them with your free hand.');
   head('DARK: Black Hole', '#b98cff'); line('Throw both open palms down at the ground to swallow'); line('everyone. Throw both hands up for Liberation.');
   head('DARK: Dark Matter', '#b98cff'); line('Grip with both hands close together until the ball is'); line('big, then push it forward.');
+  head('DARK + HAKI: Dark Chain', '#b98cff'); line('Hold only the trigger and whip your hand at someone to'); line('chain their feet. Pull back to drag them to you.');
   head('QUAKE: Air Crack', '#bfeaff'); line('Make a fist until the bubble is full, then punch.');
   head('QUAKE: Earthquake', '#bfeaff'); line('Punch straight down near the ground.');
-  head('QUAKE: Sea Quake', '#bfeaff'); line('Swing both fists out to your sides.');
+  head('QUAKE: Sea Quake', '#bfeaff'); line('Swing both fists out to your sides. With Haki on, four'); line('waves rise around you instead of two.');
   head('QUAKE: Island Shake', '#bfeaff'); line('Hold both grips to grab the air, then yank it.');
+  head('QUAKE: Skull Quake', '#bfeaff'); line('Grab someone with grip, then slam them into the ground.');
+  head('Haki on', '#c9a6ff'); line('Every quake turns purple-black and hits harder.');
   head('Dark Quake', '#ffffff'); line('Catch someone with Black Vortex, swap to Quake while'); line('you hold them, then punch.');
 }, LUFFY = ({ head, line }) => {
   head('Hands', '#d8b46a'); line('Both triggers: fist.  Grip or trigger: point.');
@@ -86,7 +90,7 @@ const GOJO = ({ head, line }) => {
   head('Gear 4', '#ff5470'); line('Turn on Haki, then put your forearm across your mouth'); line('and bite it. This board then shows the Gear 4 moves.');
   head('Gear 5', '#ffffff'); line('Turn on Haki, then bang a fist on your chest 3 times.');
   head('Saw', '#ff6a5c'); line('Lost arms grow back by themselves.');
-  head('Change character', '#9fd0ff'); line('Click either thumbstick.');
+  head('Change character', '#9fd0ff'); line('Click either thumbstick.'); head('Crouch', '#9fd0ff'); line('Hold the right thumbstick down. Let go to stand.');
 }, GEAR4 = ({ head, line }) => {
   head('Gear 4: Boundman', '#ff5470'); line('Lasts 2 minutes, then rests for 15 seconds.'); line('Bite your arm again to leave early.');
   head('Kong Gun', '#ff5470'); line('Pull one fist back and hold it. The arm squeezes in and'); line('swells up. Then punch. Longer holds hit faster and'); line('harder, up to 3 seconds. A ring tells you it is full.');
@@ -97,7 +101,7 @@ const GOJO = ({ head, line }) => {
   head('Rhino Schneider', '#ff5470'); line('Press B by itself to kick with both feet.');
   head('Bounce', '#c9a6ff'); line('With open hands, press A to jump where you look.'); line('Press it again in the air to keep going.');
   head('Snakeman', '#ff9aa8'); line('Hold your fist on the ground. Punches chase people'); line('around corners. Do it again to go back.'); line('Hold a full 3 seconds for King Cobra, or press A twice'); line('with a fist for Black Mamba.');
-  head('Change character', '#9fd0ff'); line('Click either thumbstick.');
+  head('Change character', '#9fd0ff'); line('Click either thumbstick.'); head('Crouch', '#9fd0ff'); line('Hold the right thumbstick down. Let go to stand.');
 }, GEAR5 = ({ head, line }) => {
   const W = '#ffffff', Y = '#ffd23c';
   head('Gear 5', W); line('Bang your chest 3 times again to turn it off.');
@@ -112,7 +116,7 @@ const GOJO = ({ head, line }) => {
   head('Giant', Y); line('Hold your fist to your mouth and blow.'); line('Blow again to shrink.');
   head('Bajrang Gun', '#c98bff'); line('Hold a fist up over your head until it fills the sky,'); line('then swing it down.');
   head('Bounce', '#c9a6ff'); line('With open hands, press A to jump. Again in the air.');
-  head('Change character', '#9fd0ff'); line('Click either thumbstick.');
+  head('Change character', '#9fd0ff'); line('Click either thumbstick.'); head('Crouch', '#9fd0ff'); line('Hold the right thumbstick down. Let go to stand.');
 }, SUKUNA = ({ head, line }) => {
   head('Hands', '#d8b46a'); line('Trigger: two fingers.  Grip: flat hand.  Both: fist.');
   head('Cursed Energy', '#ff6a5c'); line('Press X and A together. Slashes and fire need it.');
@@ -126,7 +130,7 @@ const GOJO = ({ head, line }) => {
   head('Rip your heart out', '#ff6a5c'); line('Hold grip for a flat hand, push it into your chest,'); line('and pull it out. Trigger crushes it, letting go drops it.');
   head('Punch', '#d8b46a'); line('Your hits land harder than Gojo\u2019s. With Cursed Energy'); line('there is a 1 in 3 chance of a Black Flash.');
   head('Healing', '#d8b46a'); line('Press B and Y together. 1.5 times faster than Gojo.'); line('Press them twice fast to heal in one second.');
-  head('Change character', '#9fd0ff'); line('Click either thumbstick.');
+  head('Change character', '#9fd0ff'); line('Click either thumbstick.'); head('Crouch', '#9fd0ff'); line('Hold the right thumbstick down. Let go to stand.');
 };
 function board(text) {
   const W = 1024, H = 1815, c = document.createElement('canvas'); c.width = W; c.height = H; const g = c.getContext('2d');

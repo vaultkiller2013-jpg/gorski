@@ -109,6 +109,7 @@ export class Dummy {
   hurt(n) { if (this.dead) return false; this.hp = Math.max(0, this.hp - n); if (this.hp > 0) return false; this.dead = true; this.deadT = 0; this.knock(); return true; }
   show(v) { this.gone = !v; for (const q of this.parts) q[0].visible = v && !q.off; this.head.visible = v && !this.headless; }
   // ---- coming apart. limbs() says where the limbs are, lop() takes one off at t along it.
+  feet() { return [this.p[at.ftL], this.p[at.ftR]]; }
   limbs() { const o = []; for (const s of ['L', 'R']) o.push({ key: 'sh' + s, a: this.p[at['sh' + s]], b: this.p[at['el' + s]], w: 0 }, { key: 'el' + s, a: this.p[at['el' + s]], b: this.p[at['ha' + s]], w: 0 }, { key: 'hi' + s, a: this.p[at['hi' + s]], b: this.p[at['kn' + s]], w: .15 }, { key: 'kn' + s, a: this.p[at['kn' + s]], b: this.p[at['ft' + s]], w: .15 }); o.push({ key: 'neck', a: this.p[at.neck], b: this.p[at.head], w: .1 }); return o.filter((l) => !this.missing(l.key)); }
   missing(key) { return key === 'neck' ? this.headless : !!this.parts.find((q) => q[1] === at[key])?.off; }
   lop(key, t, gore, dir) {
@@ -141,7 +142,7 @@ export class Dummy {
     }
     const pin = this.pin; if (pin) o[pin.k].copy(p[pin.k]); if (this.tug) p[0].lerp(this.tug, .3); // someone has it by the head
     for (let it = 0; it < 7; it++) {
-      if (pin) p[pin.k].lerp(pin.p, it ? .5 : clamp(18 * h * 2));
+      if (pin) p[pin.k].lerp(pin.p, it ? .5 : clamp(18 * h * 2)); if (this.hobble) { p[at.ftL].lerp(this.hobble[0], .7); p[at.ftR].lerp(this.hobble[1], .7); } // chained by the feet
       for (const [a, b, L] of this.s) { _w.copy(p[b]).sub(p[a]); const l = _w.length() || .001, e = (l - L) / l * .5; p[a].addScaledVector(_w, e); p[b].addScaledVector(_w, -e); }
       for (const [a, b, L] of LIMITS) { const A = p[at[a]], B = p[at[b]]; _w.copy(B).sub(A); const l = _w.length() || .001; if (l < L) { const e = (l - L) / l * .5; A.addScaledVector(_w, e); B.addScaledVector(_w, -e); } }
       for (let i = 0; i < p.length; i++) {
@@ -188,7 +189,7 @@ export class Dummy {
   }
   // Puts it back on its feet at a spot, facing the player.
   place(x, z, face) { const hp = this.hp; this.reset(); this.hp = hp; this.base.set(x, 0, z); this.face = face; const c = Math.cos(face), s = Math.sin(face); names.forEach((n, i) => { const [a, y, b] = this.P[n]; this.p[i].set(a * c + b * s + x, y, -a * s + b * c + z); this.o[i].copy(this.p[i]); }); }
-  reset() { this.dead = false; this.stun = 0; this.hp = this.max; this.gone = false; this.whole(); this.tug = null; this.base.copy(this.home); this.face = 0; names.forEach((n, i) => { this.p[i].set(...this.P[n]).add(this.home); this.o[i].copy(this.p[i]); }); this.state = 'stand'; this.stiff = 1; this.pin = null; }
+  reset() { this.dead = false; this.hobble = null; this.stun = 0; this.hp = this.max; this.gone = false; this.whole(); this.tug = null; this.base.copy(this.home); this.face = 0; names.forEach((n, i) => { this.p[i].set(...this.P[n]).add(this.home); this.o[i].copy(this.p[i]); }); this.state = 'stand'; this.stiff = 1; this.pin = null; }
 }
 const _v = new V3(), _w = new V3(), STRAW = new THREE.Color(.62, .46, .18);
 export { names as JOINT, at as AT };

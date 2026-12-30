@@ -111,7 +111,7 @@ export class Powers {
     hands.forEach((h, i) => {
       const k = this.kin[i], s = this.avatar.scale; k.out.set(i ? -1 : 1, 0, 0).applyQuaternion(h.q);
       k.palm.set((i ? -1 : 1) * .075, -.02, 0).multiplyScalar(s).applyQuaternion(h.q).add(h.p);
-      const T = k.trail, p = rig.worldToLocal(k.palm.clone()); T.push({ p, t: this.clock }); while (T.length > 2 && this.clock - T[0].t > .3) T.shift();
+      const T = k.trail, p = (this.low || rig).worldToLocal(k.palm.clone()); T.push({ p, t: this.clock }); while (T.length > 2 && this.clock - T[0].t > .3) T.shift();
       let a = T[0]; for (const q of T) if (this.clock - q.t >= .065) a = q; const span = this.clock - a.t;
       if (span > .01) k.v.copy(p).sub(a.p).divideScalar(span).applyQuaternion(rq); else k.v.set(0, 0, 0); k.sp = k.v.length();
     });
